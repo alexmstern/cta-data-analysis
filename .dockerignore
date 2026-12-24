@@ -1,0 +1,10 @@
+.git
+.venv
+.env
+data
+docs
+infra
+tests
+notebooks
+CLAUDE.md
+**/__pycache__

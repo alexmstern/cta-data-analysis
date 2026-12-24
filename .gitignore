@@ -22,3 +22,9 @@ dbt/logs/
 # Notebooks / OS
 .ipynb_checkpoints/
 .DS_Store
+
+# Terraform (state can contain secrets; tfvars holds project-specific values)
+infra/.terraform/
+*.tfstate
+*.tfstate.*
+infra/terraform.tfvars

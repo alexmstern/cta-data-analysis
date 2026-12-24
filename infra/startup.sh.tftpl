@@ -1,0 +1,48 @@
+#!/bin/bash
+# Runs as root on every boot of the VM. Safe to run more than once.
+set -euo pipefail
+
+DATA_DIR=/var/lib/collector
+
+# --- Docker ---
+if ! command -v docker >/dev/null; then
+  apt-get update
+  apt-get install -y docker.io
+fi
+gcloud auth configure-docker ${region}-docker.pkg.dev --quiet
+
+# --- Data folder, owned by the container's non-root user (uid 10001) ---
+mkdir -p "$DATA_DIR"
+chown 10001:10001 "$DATA_DIR"
+
+# --- deploy-collector: pull the latest image and (re)start the container ---
+cat > /usr/local/bin/deploy-collector <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+umask 077
+printf 'CTA_GTFS_RT_KEY=%s\n' "$(gcloud secrets versions access latest --secret=${secret})" > /etc/collector.env
+docker pull ${image}
+docker rm -f collector 2>/dev/null || true
+docker run -d --name collector \
+  --restart=always \
+  --env-file /etc/collector.env \
+  -v /var/lib/collector:/data \
+  --log-driver=gcplogs \
+  ${image}
+SCRIPT
+chmod 755 /usr/local/bin/deploy-collector
+
+# --- sync-collector: copy new files to the bucket, then free local disk ---
+cat > /usr/local/bin/sync-collector <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+gcloud storage rsync --recursive --exclude='.*\.tmp$' /var/lib/collector gs://${bucket}/live
+# Only reached if the copy above succeeded (set -e). Keep 3 days locally.
+find /var/lib/collector -type f -name '*.pb.gz' -mtime +3 -delete
+find /var/lib/collector -mindepth 1 -type d -empty -delete
+SCRIPT
+chmod 755 /usr/local/bin/sync-collector
+
+echo '17 * * * * root /usr/local/bin/sync-collector >> /var/log/sync-collector.log 2>&1' > /etc/cron.d/sync-collector
+
+/usr/local/bin/deploy-collector
