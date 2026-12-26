@@ -1,0 +1,82 @@
+version: 2
+
+models:
+  - name: stg_positions
+    description: One row per vehicle report. Duplicate copies of a report are collapsed.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [mode, route_id, vehicle_id, reported_at]
+
+      # Only rail reports carry a stop and direction
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "stop_id is not null and direction_id is not null"
+          config:
+            where: "mode = 'rail'"
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "stop_id is null and direction_id is null"
+          config:
+            where: "mode = 'bus'"
+
+    columns:
+      - name: mode
+        description: bus or rail. Added by the archive, not part of the CTA feed.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [bus, rail]
+
+      - name: route_id
+        data_tests: [not_null]
+
+      - name: vehicle_id
+        description: Bus fleet number, or rail run number.
+        data_tests: [not_null]
+
+      - name: trip_id
+        data_tests: [not_null]
+
+      - name: service_date
+        description: Scheduled service day from start_date. Can differ from the calendar day after midnight.
+        data_tests: [not_null]
+
+      - name: reported_at
+        description: When the vehicle reported this position (UTC). Use this for timing.
+        data_tests: [not_null]
+
+      - name: first_seen_at
+        description: Earliest poll that returned this report (UTC).
+        data_tests: [not_null]
+
+      - name: report_age_s
+        description: Seconds between reported_at and first_seen_at.
+        data_tests:
+          # A few seconds negative happens (vehicle clock ahead). Over an hour would mean a parsing bug.
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: -60
+                max_value: 3600
+
+      - name: n_raw_rows
+        description: How many raw rows were collapsed into this one.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+
+      - name: lat
+        data_tests: [not_null]
+
+      - name: lon
+        data_tests: [not_null]
+
+      - name: is_valid_position
+        description: False for (0, 0) and positions outside the service area. Flagged, not removed.
+        data_tests: [not_null]
+
+      - name: source_file
+        data_tests: [not_null]
