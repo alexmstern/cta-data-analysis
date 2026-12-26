@@ -1,0 +1,13 @@
+version: 2
+
+sources:
+  - name: archive
+    description: Daily Parquet files from github.com/SamEhrlich/cta-realtime-archive
+    tables:
+      - name: positions
+        description: >
+          Vehicle positions polled every 30s. A row is written only when a vehicle's
+          report changed since the previous poll. One file per America/Chicago day.
+        config:
+          meta:
+            external_location: "read_parquet('../data/raw/positions/*/*/*.parquet', filename = true)"

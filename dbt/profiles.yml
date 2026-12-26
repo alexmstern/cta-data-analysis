@@ -1,0 +1,7 @@
+cta:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: ../data/warehouse/cta.duckdb
+      threads: 4

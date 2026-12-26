@@ -39,7 +39,8 @@ class Feed:
     every_seconds: int  # must be a multiple of SLOT_SECONDS
 
 
-# Rates chosen in docs/decisions/001-collector.md
+# Positions match the archive's 30s rate. Trip updates change more slowly and are
+# 7x larger, so every 60s. Alerts rarely change.
 FEEDS = (
     Feed("vehicle_positions", "VehiclePositions.pb", 30),
     Feed("trip_updates", "TripUpdates.pb", 60),
