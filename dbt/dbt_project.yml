@@ -9,7 +9,7 @@ test-paths: ["tests"]
 models:
   cta:
     staging:
-      +materialized: view
+      +materialized: table
 
 vars:
   # Rough box around CTA's service area (Evanston to the south side, O'Hare to the lake).
