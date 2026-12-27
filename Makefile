@@ -7,8 +7,9 @@ DBT := cd dbt && uv run dbt
 
 all: data dbt  ## Download any missing archive days, then build and test every dbt model
 
-data:  ## Download archive days not yet on disk (exits non-zero if any download fails)
+data:  ## Download archive days not yet on disk, and the schedule if CTA changed it
 	uv run python -m ingest.archive
+	uv run python -m ingest.schedule
 
 dbt:  ## Install dbt packages, then run all models and their tests in dependency order
 	$(DBT) deps

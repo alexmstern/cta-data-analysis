@@ -1,0 +1,18 @@
+version: 2
+
+models:
+  - name: int_schedule_service_days
+    description: >
+      Which services ran on which dates, per schedule version: the weekly rules from
+      calendar.txt expanded to dates, with calendar_dates.txt exceptions applied.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [schedule_version, service_date, service_id]
+    columns:
+      - name: schedule_version
+        data_tests: [not_null]
+      - name: service_date
+        data_tests: [not_null]
+      - name: service_id
+        data_tests: [not_null]

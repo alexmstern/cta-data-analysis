@@ -11,3 +11,35 @@ sources:
         config:
           meta:
             external_location: "read_parquet('../data/raw/positions/*/*/*.parquet', filename = true)"
+
+  - name: schedule
+    description: >
+      CTA's GTFS static feed, one folder per saved version (see ingest/schedule.py).
+      Read as text (all_varchar) so nothing is changed on the way in: leading zeros,
+      times past 24:00:00 and IDs stay exactly as CTA wrote them. Staging does the typing.
+      filename carries the version folder, from which staging takes schedule_version.
+    tables:
+      - name: stops
+        config:
+          meta:
+            external_location: "read_csv('../data/raw/schedule/*/files/stops.txt', header = true, all_varchar = true, union_by_name = true, filename = true)"
+      - name: routes
+        config:
+          meta:
+            external_location: "read_csv('../data/raw/schedule/*/files/routes.txt', header = true, all_varchar = true, union_by_name = true, filename = true)"
+      - name: trips
+        config:
+          meta:
+            external_location: "read_csv('../data/raw/schedule/*/files/trips.txt', header = true, all_varchar = true, union_by_name = true, filename = true)"
+      - name: stop_times
+        config:
+          meta:
+            external_location: "read_csv('../data/raw/schedule/*/files/stop_times.txt', header = true, all_varchar = true, union_by_name = true, filename = true)"
+      - name: calendar
+        config:
+          meta:
+            external_location: "read_csv('../data/raw/schedule/*/files/calendar.txt', header = true, all_varchar = true, union_by_name = true, filename = true)"
+      - name: calendar_dates
+        config:
+          meta:
+            external_location: "read_csv('../data/raw/schedule/*/files/calendar_dates.txt', header = true, all_varchar = true, union_by_name = true, filename = true)"

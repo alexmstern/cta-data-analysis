@@ -10,6 +10,8 @@ models:
   cta:
     staging:
       +materialized: table
+    intermediate:
+      +materialized: table
 
 vars:
   # Rough box around CTA's service area (Evanston to the south side, O'Hare to the lake).
@@ -18,3 +20,8 @@ vars:
   chicago_max_lat: 42.10
   chicago_min_lon: -88.00
   chicago_max_lon: -87.50
+
+flags:
+  # dbt.type_float() would otherwise make 4-byte FLOATs on DuckDB (~1 m error on a
+  # stop's lat/lon). BigQuery's float is already 8-byte, so this keeps the two the same.
+  duckdb_float_as_double: true
