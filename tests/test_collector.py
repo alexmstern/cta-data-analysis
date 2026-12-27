@@ -94,3 +94,26 @@ def test_network_error_is_logged_without_key(tmp_path):
     c.run_slot(FakeSession(error=err), tmp_path, slot, key="SECRETKEY")
     text = (tmp_path / "_attempts/date=2026-12-24.jsonl").read_text()
     assert "SECRETKEY" not in text and '"ok": false' in text
+
+
+def test_heartbeat_counts_and_resets_on_the_boundary(caplog):
+    hb = c.Heartbeat()
+    hb.record([{"feed": "vehicle_positions", "ok": True}, {"feed": "trip_updates", "ok": True}])
+    hb.record([{"feed": "vehicle_positions", "ok": False}])
+    hb.maybe_emit(slot_at("2026-12-24T12:00:30+00:00"))  # not a 10-minute boundary
+    assert caplog.records == []
+
+    with caplog.at_level("INFO", logger="collector"):
+        hb.maybe_emit(slot_at("2026-12-24T12:10:00+00:00"))
+    assert caplog.messages == ["heartbeat vehicle_positions_ok=1 failed=1"]
+    assert hb.line() == "heartbeat vehicle_positions_ok=0 failed=0"
+
+
+def test_heartbeat_reports_zero_when_every_fetch_fails(tmp_path):
+    # The case a plain "I'm alive" heartbeat would miss: running, but saving nothing.
+    hb = c.Heartbeat()
+    err = requests.ConnectionError("down")
+    for t in ("12:00:00", "12:00:30"):  # 3 feeds due, then 1
+        slot = slot_at(f"2026-12-24T{t}+00:00")
+        hb.record(c.run_slot(FakeSession(error=err), tmp_path, slot, "K"))
+    assert hb.line() == "heartbeat vehicle_positions_ok=0 failed=4"

@@ -19,3 +19,8 @@ variable "bucket_name" {
   type        = string
   default     = null
 }
+
+variable "alert_email" {
+  description = "Where collector alerts are emailed. Set in terraform.tfvars, which is gitignored."
+  type        = string
+}

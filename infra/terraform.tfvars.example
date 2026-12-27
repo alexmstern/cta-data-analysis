@@ -1,1 +1,2 @@
-project_id = "your-project-id"
+project_id  = "your-project-id"
+alert_email = "you@example.com"

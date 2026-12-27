@@ -37,6 +37,8 @@ cat > /usr/local/bin/sync-collector <<'SCRIPT'
 #!/bin/bash
 set -euo pipefail
 gcloud storage rsync --recursive --exclude='.*\.tmp$' /var/lib/collector gs://${bucket}/live
+# Only reached if the copy succeeded. The "no sync" alert in monitoring.tf watches for this line.
+gcloud logging write collector-sync "sync ok"
 # Only reached if the copy above succeeded (set -e). Keep 3 days locally.
 find /var/lib/collector -type f -name '*.pb.gz' -mtime +3 -delete
 find /var/lib/collector -mindepth 1 -type d -empty -delete

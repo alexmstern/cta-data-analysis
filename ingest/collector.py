@@ -28,6 +28,7 @@ import requests
 BASE_URL = "https://transitdata.transitchicago.com/GtfsRealtime"
 SLOT_SECONDS = 30  # the loop wakes on every 30-second boundary of the clock
 TIMEOUT_SECONDS = 10
+HEARTBEAT_SECONDS = 600  # one summary log line every 10 minutes; alerts watch for these
 
 log = logging.getLogger("collector")
 
@@ -105,7 +106,9 @@ def log_attempt(root: Path, slot: int, info: dict) -> None:
         fh.write(json.dumps(line) + "\n")
 
 
-def run_slot(session: requests.Session, root: Path, slot: int, key: str) -> None:
+def run_slot(session: requests.Session, root: Path, slot: int, key: str) -> list[dict]:
+    """Fetch every feed due in this slot. Returns one attempts-log entry per fetch made."""
+    attempts = []
     for feed in due_feeds(slot):
         path = output_path(root, feed, slot)
         if path.exists():  # restarted within the same slot: don't fetch twice
@@ -116,6 +119,35 @@ def run_slot(session: requests.Session, root: Path, slot: int, key: str) -> None
         else:
             log.warning("%s failed: %s", feed.name, info.get("error") or info.get("status"))
         log_attempt(root, slot, info)
+        attempts.append(info)
+    return attempts
+
+
+class Heartbeat:
+    """Counts fetch results and logs a summary on every HEARTBEAT_SECONDS boundary.
+
+    The alert in infra/monitoring.tf needs vehicle_positions_ok above 0, so it fires
+    when the collector is dead and also when it runs but every fetch fails.
+    """
+
+    def __init__(self) -> None:
+        self.positions_ok = 0
+        self.failed = 0
+
+    def record(self, attempts: list[dict]) -> None:
+        for a in attempts:
+            if not a["ok"]:
+                self.failed += 1
+            elif a["feed"] == "vehicle_positions":
+                self.positions_ok += 1
+
+    def line(self) -> str:
+        return f"heartbeat vehicle_positions_ok={self.positions_ok} failed={self.failed}"
+
+    def maybe_emit(self, slot: int) -> None:
+        if slot % HEARTBEAT_SECONDS == 0:
+            log.info(self.line())
+            self.positions_ok = self.failed = 0
 
 
 def main() -> None:
@@ -137,6 +169,7 @@ def main() -> None:
     signal.signal(signal.SIGINT, stop)
 
     log.info("collector started, writing to %s", root)
+    heartbeat = Heartbeat()
     with requests.Session() as session:  # reuses one connection instead of reconnecting
         while not stopping:
             now = time.time()
@@ -145,7 +178,8 @@ def main() -> None:
             while not stopping and time.time() < next_slot:
                 time.sleep(min(1.0, next_slot - time.time()))
             if not stopping:
-                run_slot(session, root, next_slot, key)
+                heartbeat.record(run_slot(session, root, next_slot, key))
+                heartbeat.maybe_emit(next_slot)
     log.info("collector stopped")
 
 
