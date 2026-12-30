@@ -78,3 +78,60 @@
     {#- BigQuery's dayofweek is Sunday = 1 ... Saturday = 7; shift it to ISO. -#}
     (mod(extract(dayofweek from {{ col }}) + 5, 7) + 1)
 {% endmacro %}
+
+
+{# Service date + seconds after midnight -> the moment it happened (Chicago local time).
+   Not correct on the two days a year the clocks change. #}
+{% macro service_time_to_timestamp(date_col, seconds_col) %}
+    {{ return(adapter.dispatch('service_time_to_timestamp')(date_col, seconds_col)) }}
+{% endmacro %}
+
+{% macro default__service_time_to_timestamp(date_col, seconds_col) %}
+    (timezone('America/Chicago', cast({{ date_col }} as timestamp)) + to_seconds({{ seconds_col }}))
+{% endmacro %}
+
+{% macro bigquery__service_time_to_timestamp(date_col, seconds_col) %}
+    timestamp_add(timestamp({{ date_col }}, 'America/Chicago'), interval {{ seconds_col }} second)
+{% endmacro %}
+
+
+{# Clock hour (0-23) in Chicago. #}
+{% macro chicago_hour(col) %}
+    {{ return(adapter.dispatch('chicago_hour')(col)) }}
+{% endmacro %}
+
+{% macro default__chicago_hour(col) %}
+    cast(extract(hour from timezone('America/Chicago', {{ col }})) as integer)
+{% endmacro %}
+
+{% macro bigquery__chicago_hour(col) %}
+    extract(hour from {{ col }} at time zone 'America/Chicago')
+{% endmacro %}
+
+
+{# A timestamp moved by a number of seconds (whole or fractional). #}
+{% macro add_seconds(ts, seconds) %}
+    {{ return(adapter.dispatch('add_seconds')(ts, seconds)) }}
+{% endmacro %}
+
+{% macro default__add_seconds(ts, seconds) %}
+    ({{ ts }} + to_milliseconds(cast(round(({{ seconds }}) * 1000) as bigint)))
+{% endmacro %}
+
+{% macro bigquery__add_seconds(ts, seconds) %}
+    timestamp_add({{ ts }}, interval cast(round(({{ seconds }}) * 1000) as int64) millisecond)
+{% endmacro %}
+
+
+{# Calendar date in Chicago. #}
+{% macro chicago_date(col) %}
+    {{ return(adapter.dispatch('chicago_date')(col)) }}
+{% endmacro %}
+
+{% macro default__chicago_date(col) %}
+    cast(timezone('America/Chicago', {{ col }}) as date)
+{% endmacro %}
+
+{% macro bigquery__chicago_date(col) %}
+    date({{ col }}, 'America/Chicago')
+{% endmacro %}

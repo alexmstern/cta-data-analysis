@@ -1,0 +1,52 @@
+version: 2
+
+models:
+  - name: int_rail_stop_events
+    description: When each train passed each station on its trip, seen or estimated.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [service_date, trip_id, stop_id]
+    columns:
+      - name: passed_at
+        data_tests: [not_null]
+      - name: is_estimated
+        description: True if the pass fell between two reports and was filled in.
+        data_tests: [not_null]
+
+  - name: int_rail_scheduled_stops
+    description: When each scheduled train was due at each station.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [service_date, trip_id, stop_id]
+    columns:
+      - name: scheduled_at
+        data_tests: [not_null]
+
+unit_tests:
+  - name: skipped_station_is_filled_in_from_running_times
+    description: Seen leaving B at 08:02:15 and D at 08:08:15; C is due a third of the way.
+    model: int_rail_stop_events
+    given:
+      - input: ref('stg_positions')
+        rows:
+          - {mode: rail, service_date: 2026-12-15, trip_id: t, stop_id: B, reported_at: "2026-12-15 08:02:00-06"}
+          - {mode: rail, service_date: 2026-12-15, trip_id: t, stop_id: D, reported_at: "2026-12-15 08:02:30-06"}
+          - {mode: rail, service_date: 2026-12-15, trip_id: t, stop_id: D, reported_at: "2026-12-15 08:08:00-06"}
+          - {mode: rail, service_date: 2026-12-15, trip_id: t, stop_id: E, reported_at: "2026-12-15 08:08:30-06"}
+      - input: ref('int_trips_matched')
+        rows:
+          - {mode: rail, service_date: 2026-12-15, trip_id: t, schedule_version: v1, schedule_trip_id: t, schedule_route_id: Red}
+      - input: ref('stg_schedule_stop_times')
+        rows:
+          - {schedule_version: v1, trip_id: t, stop_sequence: 1, stop_id: A, arrival_s: 0}
+          - {schedule_version: v1, trip_id: t, stop_sequence: 2, stop_id: B, arrival_s: 60}
+          - {schedule_version: v1, trip_id: t, stop_sequence: 3, stop_id: C, arrival_s: 120}
+          - {schedule_version: v1, trip_id: t, stop_sequence: 4, stop_id: D, arrival_s: 240}
+          - {schedule_version: v1, trip_id: t, stop_sequence: 5, stop_id: E, arrival_s: 300}
+    expect:
+      rows:
+        - {stop_id: B, passed_at: "2026-12-15 08:02:15-06", is_estimated: false}
+        - {stop_id: C, passed_at: "2026-12-15 08:04:15-06", is_estimated: true}
+        - {stop_id: D, passed_at: "2026-12-15 08:08:15-06", is_estimated: false}

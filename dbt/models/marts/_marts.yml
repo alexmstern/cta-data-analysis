@@ -1,0 +1,43 @@
+version: 2
+
+models:
+  - name: fct_rail_gaps
+    description: Gaps between trains at each platform, actual and scheduled, 6am-10pm.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [source, route_id, stop_id, gap_start]
+    columns:
+      - name: source
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [actual, scheduled]
+      - name: gap_s
+        data_tests: [not_null]
+
+  - name: mart_rail_wait_by_line_hour
+    description: Average rider wait against the schedule, by line, day type and hour.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [route_id, day_type, start_hour]
+      # The two causes must add up to the whole
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "abs(excess_from_fewer_trains_min + excess_from_uneven_gaps_min - excess_wait_min) < 0.001"
+
+unit_tests:
+  - name: bunched_trains_cost_more_than_even_ones
+    description: Same number of trains, 10 min apart on paper but 2 and 18 in reality.
+    model: mart_rail_wait_by_line_hour
+    given:
+      - input: ref('fct_rail_gaps')
+        rows:
+          - {source: scheduled, route_id: Red, day_type: weekday, start_hour: 8, gap_s: 600}
+          - {source: scheduled, route_id: Red, day_type: weekday, start_hour: 8, gap_s: 600}
+          - {source: actual, route_id: Red, day_type: weekday, start_hour: 8, gap_s: 120}
+          - {source: actual, route_id: Red, day_type: weekday, start_hour: 8, gap_s: 1080}
+    expect:
+      rows:
+        - {scheduled_wait_min: 5.0, actual_wait_min: 8.2, excess_wait_min: 3.2, excess_from_fewer_trains_min: 0.0, excess_from_uneven_gaps_min: 3.2}
