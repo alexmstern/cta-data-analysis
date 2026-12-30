@@ -109,3 +109,12 @@ def test_extract_is_rebuilt_after_files_are_deleted(tmp_path):
     (version / "files").rename(version / "gone")  # simulate a clean of derived files
     s.extract(version)
     assert (version / "files" / "stops.txt").exists()
+
+
+def test_zip_only_saves_the_zip_without_extracting(tmp_path, monkeypatch):
+    monkeypatch.setattr(s, "download", lambda session, dest: dest.write_bytes(make_zip()))
+    s.main(["--root", str(tmp_path), "--zip-only"])
+    [version] = s.saved_versions(tmp_path)
+    assert [p.name for p in version.iterdir()] == [s.ZIP_NAME]
+    s.main(["--root", str(tmp_path)])  # a normal run later fills in files/
+    assert (version / "files" / "stops.txt").exists()

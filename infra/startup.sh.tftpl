@@ -45,6 +45,25 @@ find /var/lib/collector -mindepth 1 -type d -empty -delete
 SCRIPT
 chmod 755 /usr/local/bin/sync-collector
 
+# --- save-schedule: keep every version of the GTFS schedule. CTA only serves the current
+# one, so a version that isn't saved while it's live can't be recovered. ---
+cat > /usr/local/bin/save-schedule <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+DIR=/var/lib/schedule
+mkdir -p "$DIR"
+# Start from what's already saved, so a rebuilt VM doesn't store the same version twice.
+gcloud storage rsync --recursive gs://${bucket}/schedule "$DIR" || echo "nothing saved yet"
+chown -R 10001:10001 "$DIR"
+docker run --rm -v "$DIR":/schedule ${image} \
+  /app/.venv/bin/python -m ingest.schedule --root /schedule --zip-only
+gcloud storage rsync --recursive "$DIR" gs://${bucket}/schedule
+# Only reached if everything above succeeded. The alert in monitoring.tf watches for this.
+gcloud logging write collector-schedule "schedule ok"
+SCRIPT
+chmod 755 /usr/local/bin/save-schedule
+
+echo '41 */6 * * * root /usr/local/bin/save-schedule >> /var/log/save-schedule.log 2>&1' > /etc/cron.d/save-schedule
 echo '17 * * * * root /usr/local/bin/sync-collector >> /var/log/sync-collector.log 2>&1' > /etc/cron.d/sync-collector
 
 /usr/local/bin/deploy-collector

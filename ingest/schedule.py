@@ -1,6 +1,6 @@
 """Save each version of CTA's GTFS schedule (google_transit.zip) and unzip it for dbt.
 
-Run:  uv run python -m ingest.schedule
+Run:  uv run python -m ingest.schedule [--root DIR] [--zip-only]
 
 Output:
   data/raw/schedule/fetched=YYYYMMDDTHHMMSSZ/google_transit.zip   CTA's bytes, unchanged
@@ -16,6 +16,7 @@ each version's calendar, not from the fetch time.
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import logging
 import re
@@ -110,13 +111,22 @@ def fetch(session: requests.Session, root: Path, now: datetime | None = None) ->
         part.unlink(missing_ok=True)
 
 
-def main() -> None:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--root", type=Path, default=Path("data/raw/schedule"))
+    p.add_argument("--zip-only", action="store_true", help="save the zip, don't unzip it")
+    return p.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    root = Path("data/raw/schedule")
+    args = parse_args(argv)
+    root = args.root
     with requests.Session() as session:
         fetch(session, root)
-    for version in saved_versions(root):
-        extract(version)
+    if not args.zip_only:
+        for version in saved_versions(root):
+            extract(version)
     log.info("%d version(s) on disk", len(saved_versions(root)))
 
 
