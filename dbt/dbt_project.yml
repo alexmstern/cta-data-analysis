@@ -21,6 +21,10 @@ vars:
   chicago_min_lon: -88.00
   chicago_max_lon: -87.50
 
+  # An hour of a feed is usable only if it never went silent for longer than this.
+  # Arrivals during a silent stretch are unseen, so gaps between vehicles look too long.
+  max_feed_gap_s: 300
+
 flags:
   # dbt.type_float() would otherwise make 4-byte FLOATs on DuckDB (~1 m error on a
   # stop's lat/lon). BigQuery's float is already 8-byte, so this keeps the two the same.

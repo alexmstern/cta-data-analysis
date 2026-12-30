@@ -1,0 +1,96 @@
+version: 2
+
+models:
+  - name: int_trips_matched
+    description: Each trip seen in the positions feed, linked to its scheduled trip.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [mode, service_date, trip_id]
+    columns:
+      - name: schedule_date
+        description: Date by the schedule's rule. One day after service_date when start_time is 24:00 or later.
+        data_tests: [not_null]
+      - name: match_method
+        description: Which ID linked it. Null when no scheduled trip was found.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [trip_id, schd_trip_id]
+      - name: is_service_active
+        description: >
+          Whether the matched trip's service runs on schedule_date. Also false when no saved
+          schedule version covers the date. Null when unmatched.
+
+  - name: int_feed_coverage_hourly
+    description: Whether each hour of each mode's feed was fresh enough to measure.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [mode, hour_start]
+    columns:
+      - name: n_fresh_polls
+        description: Polls with at least one new report. 120 is a full hour.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 120
+      - name: longest_gap_s
+        description: Longest stretch without a new report touching this hour.
+        data_tests: [not_null]
+      - name: is_usable
+        description: True if longest_gap_s is within var max_feed_gap_s.
+        data_tests: [not_null]
+
+unit_tests:
+  - name: trips_match_despite_id_and_date_quirks
+    model: int_trips_matched
+    given:
+      - input: ref('stg_positions')
+        rows:
+          - {mode: bus, service_date: 2026-12-18, trip_id: "6820000001020", route_id: "9", start_time: "08:00:00"}
+          - {mode: bus, service_date: 2026-12-20, trip_id: "1020", route_id: "9", start_time: "08:00:00"}
+          - {mode: bus, service_date: 2026-12-19, trip_id: "1020", route_id: "9", start_time: "24:08:00"}
+          - {mode: bus, service_date: 2026-12-20, trip_id: "-555", route_id: "9", start_time: "08:00:00"}
+          # Same number as a trip on route 9, but this bus is on route 66: not a match
+          - {mode: bus, service_date: 2026-12-21, trip_id: "1020", route_id: "66", start_time: "08:00:00"}
+      - input: ref('stg_schedule_routes')
+        rows:
+          - {schedule_version: v1, route_id: "9", mode: bus}
+      - input: ref('stg_schedule_trips')
+        rows:
+          - {schedule_version: v1, trip_id: "6820000001020", schd_trip_id: "1020", route_id: "9", service_id: old}
+          - {schedule_version: v1, trip_id: "6830000001020", schd_trip_id: "1020", route_id: "9", service_id: new}
+      - input: ref('int_schedule_service_days')
+        rows:
+          - {schedule_version: v1, service_date: 2026-12-18, service_id: old}
+          - {schedule_version: v1, service_date: 2026-12-19, service_id: old}
+          - {schedule_version: v1, service_date: 2026-12-20, service_id: new}
+          - {schedule_version: v1, service_date: 2026-12-21, service_id: new}
+    expect:
+      rows:
+        - {service_date: 2026-12-18, trip_id: "6820000001020", schedule_date: 2026-12-18, match_method: trip_id, schedule_trip_id: "6820000001020"}
+        - {service_date: 2026-12-20, trip_id: "1020", schedule_date: 2026-12-20, match_method: schd_trip_id, schedule_trip_id: "6830000001020"}
+        # 24:08 on the 19th is 00:08 on the 20th, so it belongs to the new schedule
+        - {service_date: 2026-12-19, trip_id: "1020", schedule_date: 2026-12-20, match_method: schd_trip_id, schedule_trip_id: "6830000001020"}
+        - {service_date: 2026-12-20, trip_id: "-555", schedule_date: 2026-12-20, match_method: null, schedule_trip_id: null}
+        - {service_date: 2026-12-21, trip_id: "1020", schedule_date: 2026-12-21, match_method: null, schedule_trip_id: null}
+
+  - name: a_silent_bus_feed_is_unusable_while_rail_is_fine
+    model: int_feed_coverage_hourly
+    overrides:
+      vars: {max_feed_gap_s: 1200}
+    given:
+      - input: ref('stg_positions')
+        rows:
+          - {mode: rail, first_seen_at: "2026-12-08 11:00:00+00"}
+          - {mode: rail, first_seen_at: "2026-12-08 11:20:00+00"}
+          - {mode: rail, first_seen_at: "2026-12-08 11:40:00+00"}
+          - {mode: rail, first_seen_at: "2026-12-08 11:59:30+00"}
+          - {mode: bus, first_seen_at: "2026-12-08 11:00:00+00"}
+          - {mode: bus, first_seen_at: "2026-12-08 11:10:00+00"}
+    expect:
+      rows:
+        - {mode: rail, n_fresh_polls: 4, longest_gap_s: 1200, is_usable: true}
+        - {mode: bus, n_fresh_polls: 2, longest_gap_s: 3000, is_usable: false}

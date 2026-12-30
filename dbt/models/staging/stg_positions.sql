@@ -1,5 +1,5 @@
 -- Grain: one row per vehicle report (mode, route_id, vehicle_id, reported_at).
--- Filter out instances where the vehcile reports are duplicated or outside of Chicago.
+-- Collapses duplicate copies of a report. Positions outside Chicago are flagged, not removed.
 
 with source as (
 
