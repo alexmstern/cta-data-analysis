@@ -1,5 +1,13 @@
 terraform {
   required_version = ">= 1.6"
+
+  # State lives in a private, versioned bucket, created by hand because Terraform can't
+  # store its state in a bucket it hasn't made yet. On a new machine:
+  #   terraform init -backend-config="bucket=<project_id>-tfstate"
+  backend "gcs" {
+    prefix = "collector"
+  }
+
   required_providers {
     google = {
       source  = "hashicorp/google"
