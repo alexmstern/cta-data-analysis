@@ -3,7 +3,7 @@
 
 DBT := cd dbt && uv run dbt
 
-.PHONY: all data dbt check lint test clean help
+.PHONY: all data dbt charts check lint test clean help
 
 all: data dbt  ## Download any missing archive days, then build and test every dbt model
 
@@ -15,6 +15,9 @@ dbt:  ## Install dbt packages, then run all models and their tests in dependency
 	mkdir -p data/warehouse  # DuckDB creates the file but not its folder
 	$(DBT) deps
 	$(DBT) build
+
+charts:  ## Redraw the README charts from the built models
+	uv run python charts/make_charts.py
 
 check: lint test  ## Everything CI will run on Python code
 
