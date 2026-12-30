@@ -12,6 +12,7 @@ data:  ## Download archive days not yet on disk, and the schedule if CTA changed
 	uv run python -m ingest.schedule
 
 dbt:  ## Install dbt packages, then run all models and their tests in dependency order
+	mkdir -p data/warehouse  # DuckDB creates the file but not its folder
 	$(DBT) deps
 	$(DBT) build
 
