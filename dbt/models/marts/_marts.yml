@@ -27,6 +27,28 @@ models:
           arguments:
             expression: "abs(excess_from_fewer_trains_min + excess_from_uneven_gaps_min - excess_wait_min) < 0.001"
 
+  - name: mart_rail_wait_daily
+    description: Average rider wait against the schedule, by line and date. Feeds the dashboard.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [route_id, service_day]
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "abs(excess_from_fewer_trains_min + excess_from_uneven_gaps_min - excess_wait_min) < 0.001"
+    columns:
+      - name: usable_hours
+        description: Hours from 6am to 10pm with a usable feed, out of 16.
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 1
+                max_value: 16
+      - name: is_complete_day
+        description: All 16 hours are usable. Compare only complete days with each other.
+        data_tests: [not_null]
+
 unit_tests:
   - name: bunched_trains_cost_more_than_even_ones
     description: Same number of trains, 10 min apart on paper but 2 and 18 in reality.

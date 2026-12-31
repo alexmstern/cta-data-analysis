@@ -40,7 +40,7 @@ class Feed:
     every_seconds: int  # must be a multiple of SLOT_SECONDS
 
 
-# Positions match the archive's 30s rate. Trip updates change more slowly and are
+# Positions every 30s, about as often as trains report. Trip updates change more slowly and are
 # 7x larger, so every 60s. Alerts rarely change.
 FEEDS = (
     Feed("vehicle_positions", "VehiclePositions.pb", 30),

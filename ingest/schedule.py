@@ -114,7 +114,9 @@ def fetch(session: requests.Session, root: Path, now: datetime | None = None) ->
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("--root", type=Path, default=Path("data/raw/schedule"))
-    p.add_argument("--zip-only", action="store_true", help="save the zip, don't unzip it")
+    only = p.add_mutually_exclusive_group()
+    only.add_argument("--zip-only", action="store_true", help="save the zip, don't unzip it")
+    only.add_argument("--unzip-only", action="store_true", help="unzip saved versions, no download")
     return p.parse_args(argv)
 
 
@@ -122,8 +124,9 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     args = parse_args(argv)
     root = args.root
-    with requests.Session() as session:
-        fetch(session, root)
+    if not args.unzip_only:
+        with requests.Session() as session:
+            fetch(session, root)
     if not args.zip_only:
         for version in saved_versions(root):
             extract(version)

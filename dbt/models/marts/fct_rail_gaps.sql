@@ -4,7 +4,9 @@
 --
 -- Kept only where a gap can be trusted:
 --   * 6am-10pm, both ends. Overnight, lines close and riders plan around the timetable.
---   * Every hour it touches has a usable feed (int_feed_coverage_hourly).
+--   * Every hour it touches has a usable feed (int_feed_coverage_hourly), and it lies inside
+--     the period positions were collected. The schedule covers whole days; the first and
+--     latest days of data are partial.
 --   * Stations seen for at least 80% of the trains that ran. Stations split cleanly into
 --     88%+ and under 40%: the last one before a terminal is almost never seen, and all of
 --     the Yellow Line drops out here.
@@ -60,6 +62,16 @@ timetable_breaks as (
 
 ),
 
+collected as (
+
+    select
+        min(hour_start) as first_hour,
+        {{ dbt.dateadd('hour', 1, 'max(hour_start)') }} as end_hour
+    from {{ ref('int_feed_coverage_hourly') }}
+    where mode = 'rail'
+
+),
+
 daytime as (
 
     select
@@ -87,7 +99,10 @@ select
     gap_end,
     gap_s
 from daytime
+cross join collected
 where gap_s > 0
+    and gap_start >= collected.first_hour
+    and gap_end < collected.end_hour
     and gap_date != '2026-12-25'
     and gap_date in (select service_date from {{ ref('int_schedule_service_days') }})
     and not exists (

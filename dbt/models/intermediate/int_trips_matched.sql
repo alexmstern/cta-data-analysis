@@ -1,7 +1,7 @@
 -- Grain: one row per trip seen in the positions feed (mode, service_date, trip_id).
 -- Links each to its scheduled trip. Joining on trip_id alone silently loses whole days:
 --   * Bus trip_ids are a 3-digit schedule prefix + schd_trip_id. Around schedule changes
---     and holidays the feed drops the prefix (7% matched on 2026-12-20, 0% on 12-25).
+--     and holidays the feed drops the prefix (0% matched on 2026-12-25).
 --     Those fall back to schd_trip_id, limited to the same route and
 --     to services running that date.
 --   * The feed calls 12:08am '24:08' on the day before; CTA's schedule files the same

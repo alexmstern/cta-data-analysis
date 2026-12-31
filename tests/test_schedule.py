@@ -118,3 +118,12 @@ def test_zip_only_saves_the_zip_without_extracting(tmp_path, monkeypatch):
     assert [p.name for p in version.iterdir()] == [s.ZIP_NAME]
     s.main(["--root", str(tmp_path)])  # a normal run later fills in files/
     assert (version / "files" / "stops.txt").exists()
+
+
+def test_unzip_only_extracts_saved_versions_without_downloading(tmp_path, monkeypatch):
+    version = tmp_path / "fetched=20261227T210000Z"
+    version.mkdir()
+    (version / s.ZIP_NAME).write_bytes(make_zip())
+    monkeypatch.setattr(s, "download", lambda *a: pytest.fail("should not download"))
+    s.main(["--root", str(tmp_path), "--unzip-only"])
+    assert (version / "files" / "stops.txt").exists()

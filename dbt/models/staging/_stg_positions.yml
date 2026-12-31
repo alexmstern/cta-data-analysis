@@ -22,7 +22,7 @@ models:
 
     columns:
       - name: mode
-        description: bus or rail. Added by the archive, not part of the CTA feed.
+        description: bus or rail. Added when decoding (ingest/decode.py), not part of the CTA feed.
         data_tests:
           - not_null
           - accepted_values:

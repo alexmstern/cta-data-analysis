@@ -3,7 +3,7 @@
 
 with source as (
 
-    select * from {{ source('archive', 'positions') }}
+    select * from {{ source('collector', 'positions') }}
 
 ),
 

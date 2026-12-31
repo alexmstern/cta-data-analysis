@@ -22,10 +22,15 @@ pythonpath = ["."]
 addopts = "-ra --strict-markers"
 
 [dependency-groups]
+# Needed to process the data but not to collect it, so left out of the collector's image
+pipeline = [
+    "gtfs-realtime-bindings>=2.2.0",
+    "pyarrow>=27.0.0",
+]
 dev = [
+    {include-group = "pipeline"},
     "dbt-duckdb>=1.12.0",
     "duckdb>=2.0.1",
-    "matplotlib>=3.11.2",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
 ]

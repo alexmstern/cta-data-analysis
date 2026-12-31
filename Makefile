@@ -1,23 +1,31 @@
 # One command rebuilds everything from raw data:  make
 # Raw files in data/raw are never touched by these targets except `data`, which only adds.
 
+# The collector's bucket. Set BUCKET to skip asking Terraform.
+BUCKET ?= $(shell terraform -chdir=infra output -raw bucket)
+
+# gcloud splits large downloads into parts, which fails its own hash check on macOS
+export CLOUDSDK_STORAGE_SLICED_OBJECT_DOWNLOAD_THRESHOLD := 0
+
 DBT := cd dbt && uv run dbt
 
-.PHONY: all data dbt charts check lint test clean help
+.PHONY: all data dbt check lint test clean help
 
-all: data dbt  ## Download any missing archive days, then build and test every dbt model
+all: data dbt  ## Fetch new collector files, then build and test every dbt model
 
-data:  ## Download archive days not yet on disk, and the schedule if CTA changed it
-	uv run python -m ingest.archive
-	uv run python -m ingest.schedule
+data:  ## Copy new files from the collector's bucket, decode positions, unzip schedules
+	mkdir -p data/raw/live/vehicle_positions data/raw/schedule
+	@bucket="$(BUCKET)"; \
+	test -n "$$bucket" || { echo "No bucket: run terraform init in infra/, or pass BUCKET=gs://..."; exit 1; }; \
+	gcloud storage rsync --recursive "$$bucket/live/vehicle_positions" data/raw/live/vehicle_positions && \
+	gcloud storage rsync --recursive "$$bucket/schedule" data/raw/schedule
+	uv run python -m ingest.decode
+	uv run python -m ingest.schedule --unzip-only
 
 dbt:  ## Install dbt packages, then run all models and their tests in dependency order
 	mkdir -p data/warehouse  # DuckDB creates the file but not its folder
 	$(DBT) deps
 	$(DBT) build
-
-charts:  ## Redraw the README charts from the built models
-	uv run python charts/make_charts.py
 
 check: lint test  ## Everything CI will run on Python code
 

@@ -1,16 +1,16 @@
 version: 2
 
 sources:
-  - name: archive
-    description: Daily Parquet files from github.com/SamEhrlich/cta-realtime-archive
+  - name: collector
+    description: Files saved by the collector, decoded to Parquet (see ingest/decode.py)
     tables:
       - name: positions
         description: >
           Vehicle positions polled every 30s. A row is written only when a vehicle's
-          report changed since the previous poll. One file per America/Chicago day.
+          report changed since the previous poll. One file per UTC day.
         config:
           meta:
-            external_location: "read_parquet('../data/raw/positions/*/*/*.parquet', filename = true)"
+            external_location: "read_parquet('../data/decoded/positions/*.parquet', filename = true)"
 
   - name: schedule
     description: >

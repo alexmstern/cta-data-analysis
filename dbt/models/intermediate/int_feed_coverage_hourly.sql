@@ -1,7 +1,7 @@
 -- Grain: one row per mode and clock hour, from the first poll to the last.
 -- Says whether the feed was fresh enough that hour to measure gaps between vehicles.
--- Counting polls isn't enough: on 2026-12-08 every poll succeeded, but for 8 hours CTA
--- returned the same stale bus positions while rail stayed live. So this counts polls
+-- Counting polls isn't enough: CTA has returned the same stale bus positions for 8 hours
+-- while every poll succeeded and rail stayed live. So this counts polls
 -- that brought at least one NEW report, separately for each mode.
 
 with fresh_polls as (
