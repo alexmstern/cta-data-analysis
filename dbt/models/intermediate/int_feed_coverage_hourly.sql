@@ -4,10 +4,15 @@
 -- while every poll succeeded and rail stayed live. So this counts polls
 -- that brought at least one NEW report, separately for each mode.
 
+{{ by_date('hour_date', ['mode']) }}
+{% set first = rebuild_from('hour_date') %}
+
 with fresh_polls as (
 
     select distinct mode, first_seen_at as polled_at
     from {{ ref('stg_positions') }}
+    -- one day extra, so silence that began before the first rebuilt date is measured
+    where {{ since('service_date', first, lookback=1) }}
 
 ),
 
@@ -15,15 +20,18 @@ hours as (
 
     -- Every hour, including ones with no data at all. (Not dbt_utils.date_spine: it queries
     -- the warehouse while compiling, which breaks unit tests. 20,000 hours is 2+ years.)
-    select {{ dbt.dateadd('hour', 'n.generated_number - 1', 'period.first_hour') }} as hour_start
+    select {{ add_seconds('period.first_hour', 'n.i * 3600') }} as hour_start
     from (
         select
             {{ dbt.date_trunc('hour', 'min(polled_at)') }} as first_hour,
             max(polled_at) as last_poll
         from fresh_polls
     ) as period
-    cross join ({{ dbt_utils.generate_series(20000) }}) as n
-    where {{ dbt.dateadd('hour', 'n.generated_number - 1', 'period.first_hour') }} <= period.last_poll
+    cross join (
+        select cast(generated_number as {{ dbt.type_bigint() }}) - 1 as i
+        from ({{ dbt_utils.generate_series(20000) }}) as series
+    ) as n
+    where {{ add_seconds('period.first_hour', 'n.i * 3600') }} <= period.last_poll
 
 ),
 
@@ -32,7 +40,7 @@ grid as (
     select
         modes.mode,
         hours.hour_start,
-        {{ dbt.dateadd('hour', 1, 'hours.hour_start') }} as hour_end
+        {{ add_seconds('hours.hour_start', 3600) }} as hour_end
     from hours
     cross join (select distinct mode from fresh_polls) as modes
 
@@ -94,9 +102,11 @@ counts as (
 select
     counts.mode,
     counts.hour_start,
+    {{ chicago_date('counts.hour_start') }} as hour_date,
     counts.n_fresh_polls,
     longest.longest_gap_s,
     longest.longest_gap_s <= {{ var('max_feed_gap_s') }} as is_usable
 from counts
 inner join longest
     on longest.mode = counts.mode and longest.hour_start = counts.hour_start
+where {{ since(chicago_date('counts.hour_start'), first) }}

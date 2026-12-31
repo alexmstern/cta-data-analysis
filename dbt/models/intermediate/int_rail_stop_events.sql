@@ -13,6 +13,9 @@
 -- the last. Trips that match no scheduled trip (about 1%) have no stop order, so they
 -- are left out too.
 
+{{ by_date('service_date', ['route_id', 'stop_id']) }}
+{% set first = rebuild_from('service_date') %}
+
 with reports as (
 
     select
@@ -24,6 +27,7 @@ with reports as (
         lead(reported_at) over (partition by service_date, trip_id order by reported_at) as next_reported_at
     from {{ ref('stg_positions') }}
     where mode = 'rail'
+        and {{ since('service_date', first) }}
 
 ),
 
@@ -67,6 +71,7 @@ planned as (
         and seen.trip_id = t.trip_id
         and seen.stop_id = st.stop_id
     where t.mode = 'rail'
+        and {{ since('t.service_date', first) }}
 
 ),
 

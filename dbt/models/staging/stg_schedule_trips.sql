@@ -2,7 +2,7 @@
 -- A trip runs on every date its service_id is active; see the calendar models.
 
 select
-    {{ schedule_version('filename') }} as schedule_version,
+    {{ schedule_version(source_filename()) }} as schedule_version,
     trip_id,
     route_id,
     service_id,
@@ -11,5 +11,5 @@ select
     block_id,
     shape_id,
     schd_trip_id,  -- CTA extra: the trip number from their scheduling system
-    filename as source_file
+    {{ source_filename() }} as source_file
 from {{ source('schedule', 'trips') }}

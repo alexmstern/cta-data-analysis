@@ -2,11 +2,15 @@
 -- The planned counterpart of int_rail_stop_events, with first and last stops left out the
 -- same way so the two can be compared.
 
+{{ by_date('service_date', ['route_id', 'stop_id']) }}
+{% set first = rebuild_from('service_date') %}
+
 with version_for_date as (
 
     -- Newest saved schedule that covers the date
     select service_date, max(schedule_version) as schedule_version
     from {{ ref('int_schedule_service_days') }}
+    where {{ since('service_date', first) }}
     group by service_date
 
 ),

@@ -3,7 +3,7 @@
 Run:  uv run python -m ingest.decode [--raw DIR] [--out DIR] [--force]
 
 Input:   data/raw/live/vehicle_positions/date=YYYY-MM-DD/YYYYMMDDTHHMMSSZ.pb.gz
-Output:  data/decoded/positions/date=YYYY-MM-DD.parquet
+Output:  data/decoded/positions/date=YYYY-MM-DD/positions.parquet
 
 The feed is a full snapshot every 30 seconds, and most vehicles haven't reported again
 since the last one. A row is written only when a vehicle's report differs from its report
@@ -112,9 +112,13 @@ def raw_files(day_dir: Path) -> list[Path]:
     return sorted(p for p in day_dir.iterdir() if RAW_NAME.match(p.name))
 
 
-def fingerprint(files: list[Path]) -> bytes:
-    """Changes whenever a raw file is added, removed or replaced by one of another size."""
-    listing = "\n".join(f"{p.name} {p.stat().st_size}" for p in files)
+def sizes(files: list[Path]) -> dict[str, int]:
+    return {p.name: p.stat().st_size for p in files}
+
+
+def fingerprint(files: dict[str, int]) -> bytes:
+    """From raw file names and sizes. Changes when one is added, removed or resized."""
+    listing = "\n".join(f"{name} {size}" for name, size in sorted(files.items()))
     return hashlib.sha256(listing.encode()).hexdigest().encode()
 
 
@@ -122,7 +126,7 @@ def is_current(out: Path, files: list[Path]) -> bool:
     if not out.exists():
         return False
     metadata = pq.read_schema(out).metadata or {}
-    return metadata.get(FINGERPRINT_KEY) == fingerprint(files)
+    return metadata.get(FINGERPRINT_KEY) == fingerprint(sizes(files))
 
 
 def decode_day(day_dir: Path, out: Path) -> tuple[int, int]:
@@ -152,7 +156,7 @@ def decode_day(day_dir: Path, out: Path) -> tuple[int, int]:
     if bad > MAX_BAD_SHARE * len(files):
         raise ValueError(f"{day_dir.name}: {bad} of {len(files)} files are unreadable")
 
-    schema = SCHEMA.with_metadata({FINGERPRINT_KEY: fingerprint(files)})
+    schema = SCHEMA.with_metadata({FINGERPRINT_KEY: fingerprint(sizes(files))})
     table = pa.table(
         [pa.array(c, type=f.type) for c, f in zip(columns, SCHEMA, strict=True)], schema=schema
     )
@@ -168,7 +172,7 @@ def run(raw: Path, out: Path, force: bool = False) -> int:
     todo = []
     for day_dir in sorted(raw.glob("date=*")):
         files = raw_files(day_dir)
-        target = out / f"{day_dir.name}.parquet"
+        target = out / day_dir.name / "positions.parquet"
         if files and (force or not is_current(target, files)):
             todo.append((day_dir, target))
     if not todo:

@@ -8,6 +8,9 @@
 --     trip as 00:08 on the new day. schedule_date is the date by the schedule's rule.
 -- Unmatched trips are kept with match_method null (mostly buses with negative trip_ids).
 
+{{ by_date('service_date', ['mode', 'trip_id']) }}
+{% set first = rebuild_from('service_date') %}
+
 with observed as (
 
     select
@@ -20,6 +23,7 @@ with observed as (
         max(reported_at) as last_reported_at,
         count(*) as n_reports
     from {{ ref('stg_positions') }}
+    where {{ since('service_date', first) }}
     group by mode, service_date, trip_id
 
 ),

@@ -3,7 +3,7 @@
 -- leaves at 23:50 and arrives at 25:10:00 is still on the earlier service date.
 
 select
-    {{ schedule_version('filename') }} as schedule_version,
+    {{ schedule_version(source_filename()) }} as schedule_version,
     trip_id,
     cast(stop_sequence as {{ dbt.type_int() }}) as stop_sequence,
     stop_id,
@@ -13,5 +13,5 @@ select
     stop_headsign,
     cast(pickup_type as {{ dbt.type_int() }}) as pickup_type,
     cast(shape_dist_traveled as {{ dbt.type_float() }}) as shape_dist_traveled,
-    filename as source_file
+    {{ source_filename() }} as source_file
 from {{ source('schedule', 'stop_times') }}

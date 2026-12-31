@@ -24,6 +24,8 @@ addopts = "-ra --strict-markers"
 [dependency-groups]
 # Needed to process the data but not to collect it, so left out of the collector's image
 pipeline = [
+    "dbt-bigquery>=1.12.5",
+    "google-cloud-storage>=3.18.2",
     "gtfs-realtime-bindings>=2.2.0",
     "pyarrow>=27.0.0",
 ]

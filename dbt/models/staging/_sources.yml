@@ -2,6 +2,8 @@ version: 2
 
 sources:
   - name: collector
+    # In BigQuery these are external tables over the bucket, defined in infra/pipeline.tf
+    schema: "{{ 'cta_raw' if target.type == 'bigquery' else 'main' }}"
     description: Files saved by the collector, decoded to Parquet (see ingest/decode.py)
     tables:
       - name: positions
@@ -10,36 +12,44 @@ sources:
           report changed since the previous poll. One file per UTC day.
         config:
           meta:
-            external_location: "read_parquet('../data/decoded/positions/*.parquet', filename = true)"
+            external_location: "read_parquet('../data/decoded/positions/*/positions.parquet', filename = true, hive_partitioning = true)"
 
   - name: schedule
+    # In BigQuery these are external tables over the bucket, defined in infra/pipeline.tf
+    schema: "{{ 'cta_raw' if target.type == 'bigquery' else 'main' }}"
     description: >
-      CTA's GTFS static feed, one folder per saved version (see ingest/schedule.py).
-      Read as text (all_varchar) so nothing is changed on the way in: leading zeros,
+      CTA's GTFS static feed, one file per saved version (see ingest/decode_schedule.py).
+      All text, so nothing is changed on the way in: leading zeros,
       times past 24:00:00 and IDs stay exactly as CTA wrote them. Staging does the typing.
       filename carries the version folder, from which staging takes schedule_version.
     tables:
       - name: stops
+        identifier: schedule_stops
         config:
           meta:
-            external_location: "read_csv('../data/raw/schedule/*/files/stops.txt', header = true, all_varchar = true, union_by_name = true, filename = true)"
+            external_location: "read_parquet('../data/decoded/schedule/stops/*.parquet', filename = true)"
       - name: routes
+        identifier: schedule_routes
         config:
           meta:
-            external_location: "read_csv('../data/raw/schedule/*/files/routes.txt', header = true, all_varchar = true, union_by_name = true, filename = true)"
+            external_location: "read_parquet('../data/decoded/schedule/routes/*.parquet', filename = true)"
       - name: trips
+        identifier: schedule_trips
         config:
           meta:
-            external_location: "read_csv('../data/raw/schedule/*/files/trips.txt', header = true, all_varchar = true, union_by_name = true, filename = true)"
+            external_location: "read_parquet('../data/decoded/schedule/trips/*.parquet', filename = true)"
       - name: stop_times
+        identifier: schedule_stop_times
         config:
           meta:
-            external_location: "read_csv('../data/raw/schedule/*/files/stop_times.txt', header = true, all_varchar = true, union_by_name = true, filename = true)"
+            external_location: "read_parquet('../data/decoded/schedule/stop_times/*.parquet', filename = true)"
       - name: calendar
+        identifier: schedule_calendar
         config:
           meta:
-            external_location: "read_csv('../data/raw/schedule/*/files/calendar.txt', header = true, all_varchar = true, union_by_name = true, filename = true)"
+            external_location: "read_parquet('../data/decoded/schedule/calendar/*.parquet', filename = true)"
       - name: calendar_dates
+        identifier: schedule_calendar_dates
         config:
           meta:
-            external_location: "read_csv('../data/raw/schedule/*/files/calendar_dates.txt', header = true, all_varchar = true, union_by_name = true, filename = true)"
+            external_location: "read_parquet('../data/decoded/schedule/calendar_dates/*.parquet', filename = true)"

@@ -107,7 +107,7 @@ def test_a_few_unreadable_files_are_skipped(day, tmp_path, monkeypatch):
 
 def test_day_is_decoded_again_only_when_raw_files_change(day, tmp_path):
     out = tmp_path / "out"
-    target = out / "date=2026-12-29.parquet"
+    target = out / "date=2026-12-29" / "positions.parquet"
     save(day, "180600", snapshot(TRAIN))
     assert d.run(day.parent, out) == 0
     assert d.is_current(target, d.raw_files(day))

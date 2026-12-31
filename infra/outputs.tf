@@ -7,6 +7,18 @@ output "image" {
   value       = local.image
 }
 
+output "project" {
+  value = var.project_id
+}
+
+output "region" {
+  value = var.region
+}
+
+output "pipeline_image" {
+  value = local.pipeline_image
+}
+
 output "vm" {
   value = google_compute_instance.collector.name
 }

@@ -5,3 +5,13 @@ cta:
       type: duckdb
       path: ../data/warehouse/cta.duckdb
       threads: 4
+    # Used by the daily cloud job, or locally with `make bigquery`
+    bigquery:
+      type: bigquery
+      method: oauth  # the job's service account, or your own gcloud login
+      project: "{{ env_var('GCP_PROJECT', 'not-set') }}"
+      dataset: cta
+      location: us-central1  # must match the bucket's region
+      threads: 8
+      job_execution_timeout_seconds: 900
+      maximum_bytes_billed: 53687091200  # 50 GB: a query that would scan more fails instead

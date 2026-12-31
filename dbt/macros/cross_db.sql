@@ -135,3 +135,9 @@
 {% macro bigquery__chicago_date(col) %}
     date({{ col }}, 'America/Chicago')
 {% endmacro %}
+
+
+{# The file a source row came from. BigQuery has it as a hidden column. #}
+{% macro source_filename() %}
+    {{ return('_FILE_NAME' if target.type == 'bigquery' else 'filename') }}
+{% endmacro %}

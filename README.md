@@ -4,7 +4,7 @@
 
 How long do riders on Chicago's L actually wait, compared with what the schedule promises? This pipeline records every train's position around the clock, works out when each train passed each station, and measures the wait by line, day and hour.
 
-**Status:** collection runs continuously in Google Cloud. Processing currently runs on demand with `make`. Next are moving the warehouse to BigQuery, a daily scheduled run, and a dashboard.
+**Status:** collection runs continuously in Google Cloud, and a job updates BigQuery every morning at 5:30. A dashboard comes next.
 
 ## How it works
 
@@ -14,28 +14,27 @@ flowchart LR
 
     subgraph gcp["Google Cloud"]
         direction TB
-        collector["<b>Collector</b><br/>small VM"] --> bucket["<b>Raw files</b><br/>storage bucket"]
-    end
-
-    subgraph process["Processing"]
-        direction TB
-        decode["<b>Decode</b><br/>raw to Parquet"] --> dbt["<b>dbt + DuckDB</b><br/>match, time, measure"]
+        collector["<b>Collector</b><br/>small VM, always on"] --> bucket["<b>Raw files</b><br/>storage bucket"]
+        bucket --> decode["<b>Decode</b><br/>daily job, raw to Parquet"]
+        decode --> dbt["<b>dbt + BigQuery</b><br/>same job: match, time, measure"]
     end
 
     marts(["<b>Waits by line,<br/>day and hour</b>"])
 
-    cta ==> gcp ==> process ==> marts
+    cta ==> gcp ==> marts
 ```
 
 1. **Collect.** A small VM saves CTA's vehicle positions every 30 seconds, arrival predictions every minute and service alerts every 5 minutes, exactly as received. It also saves each new version of the schedule. Email alerts fire if collection or copying to the bucket stops.
 2. **Decode.** `ingest/decode.py` turns each day's position files into one Parquet file, keeping only reports that changed. Only days with new raw files are decoded again.
-3. **Model.** dbt cleans the positions, matches trips to the schedule, times each train at each station and measures the gaps between trains.
+3. **Model.** dbt cleans the positions, matches trips to the schedule, times each train at each station and measures the gaps between trains. In BigQuery each run rebuilds only the last few days, and catches up by itself after an outage.
+
+The same models run on DuckDB on a laptop, where every table is rebuilt in full. That makes development free and gives something to check the cloud results against.
 
 | Folder | What's in it |
 |---|---|
-| `ingest/` | The collector, the schedule downloader and the decoder |
+| `ingest/` | The collector, the schedule downloader, the decoders and the daily job |
 | `dbt/` | SQL models that turn raw positions into waits, and their tests |
-| `infra/` | Terraform for the VM, storage bucket and email alerts |
+| `infra/` | Terraform for the VM, bucket, BigQuery, daily job and email alerts |
 
 The results are in two tables:
 
@@ -68,8 +67,10 @@ The extra wait over the schedule splits into two parts: fewer trains than planne
 You need [uv](https://docs.astral.sh/uv/), the [gcloud CLI](https://cloud.google.com/sdk/docs/install) and Terraform, signed in to the Google Cloud project that holds the bucket.
 
 ```
-make         # copy new files, decode them, build the models, run the tests
-make check   # lint and unit tests
+make                   # copy new files, decode them, build the models in DuckDB, run the tests
+make check             # lint and unit tests
+make deploy-pipeline   # build the daily job's image and deploy it
+make run-pipeline      # start the daily job now
 ```
 
 ## Credits

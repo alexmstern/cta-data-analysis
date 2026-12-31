@@ -1,0 +1,5 @@
+# Builds Dockerfile.pipeline. Used by `make deploy-pipeline`.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: [build, -f, Dockerfile.pipeline, -t, $_IMAGE, .]
+images: [$_IMAGE]

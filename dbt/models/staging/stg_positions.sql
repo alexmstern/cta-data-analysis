@@ -1,9 +1,16 @@
 -- Grain: one row per vehicle report (mode, route_id, vehicle_id, reported_at).
 -- Collapses duplicate copies of a report. Positions outside Chicago are flagged, not removed.
+-- A service date starts after midnight UTC, so its reports are never in an earlier UTC file:
+-- to rebuild from a date on, it's enough to read files from that date on.
+
+{{ by_date('service_date', ['mode', 'route_id']) }}
+{% set first = rebuild_from('service_date') %}
 
 with source as (
 
-    select * from {{ source('collector', 'positions') }}
+    select *, {{ source_filename() }} as source_file
+    from {{ source('collector', 'positions') }}
+    where {{ since('date', first) }}
 
 ),
 
@@ -27,7 +34,7 @@ renamed as (
         {{ epoch_to_timestamp('vehicle_ts') }} as reported_at,
         {{ epoch_to_timestamp('fetch_ts') }} as fetched_at,
         {{ epoch_to_timestamp('feed_ts') }} as feed_at,
-        filename as source_file
+        source_file
     from source
 
 ),
@@ -40,7 +47,8 @@ deduplicated as (
     from renamed
     qualify row_number() over (
         partition by mode, route_id, vehicle_id, vehicle_ts
-        order by fetch_ts, source_file
+        -- now and then one poll lists a train under two trips; trip_id makes the pick repeatable
+        order by fetch_ts, source_file, trip_id
     ) = 1
 
 )
@@ -69,3 +77,4 @@ select
     ) as is_valid_position,
     source_file
 from deduplicated
+where {{ since('service_date', first) }}

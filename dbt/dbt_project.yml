@@ -16,6 +16,19 @@ models:
       +materialized: table
 
 vars:
+  # Incremental models rebuild their newest dates on every run, this many days back from the
+  # latest date they hold. Counting from what's built (not from today) covers outages.
+  rebuild_days: 3
+  # In BigQuery, tests read only this many recent days of the large tables, to limit cost.
+  # Locally they read everything.
+  test_days: 7
+  tested_by_date:
+    stg_positions: service_date
+    int_trips_matched: service_date
+    int_rail_scheduled_stops: service_date
+    int_rail_stop_events: service_date
+    fct_rail_gaps: gap_date
+
   # Rough box around CTA's service area (Evanston to the south side, O'Hare to the lake).
   # Positions outside it are flagged, not dropped.
   chicago_min_lat: 41.60
