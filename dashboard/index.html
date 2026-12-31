@@ -15,13 +15,14 @@
   color-scheme: light dark;
   --text: #6b6761; --text-h: #1c1b19; --bg: #f5f4f0; --border: #dedad3;
   --grid: #e6e3dc; --axis: #c4c0b8;
-  --actual: #257de0; --scheduled: #8f8a82;
+  --actual: #257de0; --scheduled: #8f8a82; --bar-edge: transparent;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --text: #9a968f; --text-h: #eeece8; --bg: #1a1917; --border: #2e2c28;
     --grid: #2a2825; --axis: #4a4741;
     --actual: #338ced; --scheduled: #8a8680;
+    --bar-edge: rgba(255,255,255,.45); /* CTA's brown and purple barely show on dark */
   }
 }
 * { box-sizing: border-box; }
@@ -57,7 +58,7 @@ select {
 .legend { display: flex; gap: 1.25rem; font-size: .8rem; margin: .75rem 0 .25rem; }
 .legend span::before { content: ''; display: inline-block; width: 16px; height: 2px; margin-right: .5rem; vertical-align: middle; background: var(--actual); }
 .legend .s::before { background: var(--scheduled); }
-.legend.bars .a::before { height: 10px; border-radius: 0 3px 3px 0; }
+.legend.bars .a::before { height: 10px; border-radius: 0 3px 3px 0; background: var(--text); }
 .legend.bars .s::before { width: 2px; height: 14px; background: var(--text-h); }
 .plot { position: relative; }
 svg { display: block; width: 100%; overflow: visible; }
@@ -149,6 +150,8 @@ footer { margin-top: 2.5rem; font-size: .8rem; display: grid; gap: .75rem; max-w
 <script>
 const DATA_URL = 'https://storage.googleapis.com/cta-data-518722-public/waits.json';
 const LINES = { Red: 'Red', Blue: 'Blue', Brn: 'Brown', G: 'Green', Org: 'Orange', P: 'Purple', Pink: 'Pink', Y: 'Yellow' };
+// CTA's official colors, from route_color in its schedule data
+const COLORS = { Red: '#c60c30', Blue: '#00a1de', Brn: '#62361b', G: '#009b3a', Org: '#f9461c', P: '#522398', Pink: '#e27ea6', Y: '#f9e300' };
 const HOURS = Array.from({ length: 16 }, (_, i) => i + 6);
 const $ = id => document.getElementById(id);
 const fmt = n => n.toFixed(1);
@@ -205,7 +208,7 @@ function tooltip(plot) {
         d.append(el('b', {}, value), ' ' + label);
         return d;
       };
-      tip.replaceChildren(title, row('actual', fmt(p.actual), 'var(--actual)'), row('scheduled', fmt(p.scheduled), 'var(--scheduled)'),
+      tip.replaceChildren(title, row('actual', fmt(p.actual), p.color ?? 'var(--actual)'), row('scheduled', fmt(p.scheduled), 'var(--scheduled)'),
         row('difference', signed(p.actual - p.scheduled)), row('waited over 10 min', pct(p.actualLong)));
       tip.hidden = false;
       const flip = x + tip.offsetWidth + 14 > plot.clientWidth;
@@ -291,7 +294,7 @@ function barChart(id, points, selected) {
   points.forEach((p, i) => {
     const y = i * row + 9, w = X(p.actual) - left;
     const g = el('g', { tabindex: 0, class: 'hit', role: 'img', opacity: selected && p.key !== selected ? .35 : 1, 'aria-label': `${p.name}: ${fmt(p.actual)} minutes actual, ${fmt(p.scheduled)} scheduled` });
-    const bar = el('path', { d: `M${left},${y}h${w - 4}a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h${4 - w}z`, fill: 'var(--actual)' });
+    const bar = el('path', { d: `M${left},${y}h${w - 4}a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h${4 - w}z`, fill: p.color ?? 'var(--actual)', stroke: 'var(--bar-edge)' });
     g.append(el('rect', { x: 0, y: i * row, width: W, height: row, fill: 'transparent' }),
       el('text', { x: 0, y: y + 12, class: 'val' }, p.name), bar,
       // The ring keeps the tick readable where it crosses the bar
@@ -327,7 +330,7 @@ function render() {
 
   const hours = groupBy(chosen, 2);
   const byHour = HOURS.filter(h => hours.has(h)).map(h => point(hours.get(h), { x: h, name: `${hourName(h)} to ${hourName(h + 1)}`, tick: hourName(h) })).filter(Boolean);
-  const byLine = [...groupBy(inPeriod, 1)].map(([i, r]) => point(r, { key: routes[i], name: LINES[routes[i]] ?? routes[i] })).filter(Boolean)
+  const byLine = [...groupBy(inPeriod, 1)].map(([i, r]) => point(r, { key: routes[i], name: LINES[routes[i]] ?? routes[i], color: COLORS[routes[i]] })).filter(Boolean)
     .sort((a, b) => b.actual - a.actual);
 
   const who = line ? `${LINES[line]} Line` : 'all lines';
