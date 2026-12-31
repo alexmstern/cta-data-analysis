@@ -1,6 +1,8 @@
-"""The daily cloud run: decode new files in the bucket, then update BigQuery with dbt.
+"""The daily cloud run: decode new files in the bucket, update BigQuery with dbt, then
+publish the dashboard's data.
 
-Run by a Cloud Run job (infra/pipeline.tf). Needs BUCKET (name only) and GCP_PROJECT.
+Run by a Cloud Run job (infra/pipeline.tf). Needs BUCKET and PUBLIC_BUCKET (names only) and
+GCP_PROJECT.
 
   gs://BUCKET/live/vehicle_positions/...  ->  gs://BUCKET/decoded/positions/date=.../positions.parquet
   gs://BUCKET/schedule/fetched=.../       ->  gs://BUCKET/decoded/schedule/<table>/fetched=....parquet
@@ -20,7 +22,7 @@ from pathlib import Path
 from google.cloud import storage
 from google.cloud.storage import transfer_manager
 
-from ingest import decode, decode_schedule
+from ingest import decode, decode_schedule, publish
 from ingest.schedule import ZIP_NAME
 
 RAW_POSITIONS = "live/vehicle_positions/"
@@ -120,7 +122,9 @@ def main() -> None:
     client = storage.Client(project=os.environ["GCP_PROJECT"])
     log.info("positions: %d day(s) decoded", decode_positions(client, bucket_name))
     log.info("schedule: %d version(s) decoded", decode_schedules(client, bucket_name))
-    build()
+    build()  # raises if any test fails, so bad data is never published
+    n_days = publish.publish(os.environ["GCP_PROJECT"], os.environ["PUBLIC_BUCKET"])
+    log.info("dashboard: %d day(s) published", n_days)
     log.info("daily run finished")
 
 

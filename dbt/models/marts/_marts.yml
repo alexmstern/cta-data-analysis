@@ -28,7 +28,7 @@ models:
             expression: "abs(excess_from_fewer_trains_min + excess_from_uneven_gaps_min - excess_wait_min) < 0.001"
 
   - name: mart_rail_wait_daily
-    description: Average rider wait against the schedule, by line and date. Feeds the dashboard.
+    description: Average rider wait against the schedule, by line and date.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -47,6 +47,16 @@ models:
                 max_value: 16
       - name: is_complete_day
         description: All 16 hours are usable. Compare only complete days with each other.
+        data_tests: [not_null]
+
+  - name: mart_rail_wait_hourly
+    description: Sums behind the average wait, by line, date and hour. Published for the dashboard.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [route_id, service_day, start_hour]
+    columns:
+      - name: actual_sum_gap_s
         data_tests: [not_null]
 
 unit_tests:

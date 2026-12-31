@@ -120,6 +120,34 @@ resource "google_project_iam_member" "pipeline_runs_queries" {
   member  = google_service_account.pipeline.member
 }
 
+# ---------- The dashboard's data: one small file anyone can read ----------
+# Separate from the raw bucket, which stays private. The page itself is on GitHub Pages.
+
+resource "google_storage_bucket" "public" {
+  name                        = "${var.project_id}-public"
+  location                    = var.region
+  uniform_bucket_level_access = true
+
+  cors {
+    origin          = ["*"]
+    method          = ["GET"]
+    response_header = ["Content-Type"]
+    max_age_seconds = 3600
+  }
+}
+
+resource "google_storage_bucket_iam_member" "anyone_reads_public" {
+  bucket = google_storage_bucket.public.name
+  role   = "roles/storage.legacyObjectReader" # read files, not list them
+  member = "allUsers"
+}
+
+resource "google_storage_bucket_iam_member" "pipeline_writes_public" {
+  bucket = google_storage_bucket.public.name
+  role   = "roles/storage.objectUser"
+  member = google_service_account.pipeline.member
+}
+
 # ---------- The job ----------
 
 resource "google_cloud_run_v2_job" "daily" {
@@ -143,6 +171,10 @@ resource "google_cloud_run_v2_job" "daily" {
         env {
           name  = "BUCKET"
           value = google_storage_bucket.raw.name
+        }
+        env {
+          name  = "PUBLIC_BUCKET"
+          value = google_storage_bucket.public.name
         }
         env {
           name  = "GCP_PROJECT"

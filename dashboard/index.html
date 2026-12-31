@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CTA Wait Times</title>
+<meta name="description" content="How long riders really wait for Chicago's L trains, compared with the schedule. Updated every morning." />
+<link rel="icon" type="image/svg+xml" href="icon.svg" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+/* Colors and type follow alexstern.io */
+:root {
+  color-scheme: light dark;
+  --text: #6b6761; --text-h: #1c1b19; --bg: #f5f4f0; --border: #dedad3;
+  --grid: #e6e3dc; --axis: #c4c0b8;
+  --actual: #257de0; --scheduled: #8f8a82;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #9a968f; --text-h: #eeece8; --bg: #1a1917; --border: #2e2c28;
+    --grid: #2a2825; --axis: #4a4741;
+    --actual: #338ced; --scheduled: #8a8680;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.55 'JetBrains Mono', ui-monospace, monospace;
+  -webkit-font-smoothing: antialiased;
+}
+main { max-width: 60rem; margin: 0 auto; padding: 1.5rem 1.5rem 3rem; }
+a { color: var(--text-h); text-underline-offset: 3px; }
+h1, h2 { color: var(--text-h); font-weight: 600; margin: 0; }
+h1 { font-size: 1.35rem; }
+h2 { font-size: 1rem; }
+p { margin: 0; }
+header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; flex-wrap: wrap; }
+nav { display: flex; gap: 1.25rem; font-size: .85rem; }
+
+.latest { margin: 2.5rem 0; }
+.hero { font-size: clamp(3rem, 12vw, 4.5rem); line-height: 1.1; font-weight: 600; color: var(--text-h); letter-spacing: -.03em; }
+.hero small { font-size: 1.1rem; font-weight: 500; letter-spacing: 0; margin-left: .75rem; }
+.latest p { max-width: 42rem; }
+.latest strong { color: var(--text-h); font-weight: 600; }
+.latest .more { margin-top: .5rem; }
+
+.filters { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; padding: 1rem 0; border-top: 1px solid var(--border); }
+.filters label { display: flex; align-items: center; gap: .5rem; font-size: .85rem; }
+select {
+  font: inherit; color: var(--text-h); background: var(--bg);
+  border: 1px solid var(--border); border-radius: .5rem; padding: .35rem .5rem;
+}
+.card { border: 1px solid var(--border); border-radius: 1rem; padding: 1.25rem; margin-top: 1.25rem; }
+.sub { font-size: .85rem; }
+.legend { display: flex; gap: 1.25rem; font-size: .8rem; margin: .75rem 0 .25rem; }
+.legend span::before { content: ''; display: inline-block; width: 16px; height: 2px; margin-right: .5rem; vertical-align: middle; background: var(--actual); }
+.legend .s::before { background: var(--scheduled); }
+.legend.bars .a::before { height: 10px; border-radius: 0 3px 3px 0; }
+.legend.bars .s::before { width: 2px; height: 14px; background: var(--text-h); }
+.plot { position: relative; }
+svg { display: block; width: 100%; overflow: visible; }
+svg text { font: 12px 'JetBrains Mono', ui-monospace, monospace; fill: var(--text); }
+svg .val { fill: var(--text-h); font-weight: 500; }
+.hit { outline: none; }
+.plot:focus-within { outline: 2px solid var(--actual); outline-offset: 4px; border-radius: 4px; }
+.plot:has(.hit:focus:not(:focus-visible)) { outline: none; }
+.tip {
+  position: absolute; top: 0; pointer-events: none; white-space: nowrap; font-size: .8rem;
+  background: var(--bg); border: 1px solid var(--border); border-radius: .5rem; padding: .5rem .65rem;
+  box-shadow: 0 2px 8px rgba(0,0,0,.12); z-index: 1;
+}
+.tip div::before { content: ''; display: inline-block; width: 12px; height: 2px; margin-right: .5rem; vertical-align: middle; background: var(--c, transparent); }
+.tip div:first-child::before { display: none; }
+.tip b { color: var(--text-h); font-weight: 600; }
+details { margin-top: .75rem; font-size: .8rem; }
+summary { cursor: pointer; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; margin-top: .5rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: .25rem 1rem .25rem 0; border-bottom: 1px solid var(--grid); white-space: nowrap; font-weight: 400; }
+th { color: var(--text-h); }
+th:first-child, td:first-child { text-align: left; }
+footer { margin-top: 2.5rem; font-size: .8rem; display: grid; gap: .75rem; max-width: 46rem; }
+.notice { border: 1px solid var(--border); border-radius: .5rem; padding: .75rem 1rem; margin-top: 1.25rem; color: var(--text-h); }
+[hidden] { display: none !important; }
+@media (max-width: 560px) { main { padding: 1.25rem 1rem 2rem; } .card { padding: 1rem; } .latest { margin: 1.75rem 0; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>CTA Wait Times</h1>
+    <nav>
+      <a href="https://alexstern.io/">alexstern.io</a>
+      <a href="https://github.com/alexmstern/cta-data-analysis">GitHub</a>
+    </nav>
+  </header>
+
+  <p class="notice" id="notice" role="status">Loading…</p>
+
+  <div id="page" hidden>
+    <section class="latest" aria-label="Latest day">
+      <p id="day"></p>
+      <p class="hero"><span id="hero"></span><small>min average wait for the L</small></p>
+      <p id="compare"></p>
+      <p class="more" id="long"></p>
+    </section>
+
+    <div class="filters">
+      <label>Period <select id="period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select></label>
+      <label>Days <select id="type"><option value="">All</option><option value="weekday">Weekdays</option><option value="weekend">Weekends</option></select></label>
+      <label>Line <select id="line"><option value="">All lines</option></select></label>
+    </div>
+    <p class="notice" id="empty" hidden>No complete days match these filters yet.</p>
+
+    <div id="charts">
+      <section class="card">
+        <h2>Average wait by day</h2>
+        <p class="sub">Minutes, 6am to 10pm</p>
+        <div class="legend"><span class="a">Actual</span><span class="s">Scheduled</span></div>
+        <div class="plot" id="trend"></div>
+        <details><summary>Show as a table</summary><div class="scroll" id="trend-table"></div></details>
+      </section>
+      <section class="card">
+        <h2>Average wait by hour</h2>
+        <p class="sub">Minutes, by the hour a gap between trains began</p>
+        <div class="legend"><span class="a">Actual</span><span class="s">Scheduled</span></div>
+        <div class="plot" id="hours"></div>
+        <details><summary>Show as a table</summary><div class="scroll" id="hours-table"></div></details>
+      </section>
+      <section class="card">
+        <h2>Average wait by line</h2>
+        <p class="sub">Minutes, longest wait first</p>
+        <div class="legend bars"><span class="a">Actual</span><span class="s">Scheduled</span></div>
+        <div class="plot" id="lines"></div>
+        <details><summary>Show as a table</summary><div class="scroll" id="lines-table"></div></details>
+      </section>
+    </div>
+
+    <footer>
+      <p>The average wait is for someone who turns up at a random moment, so long gaps between trains count for more than short ones. Actual waits come from train positions recorded every 30 seconds.</p>
+      <p>Every station and hour counts equally, because there is no ridership data. The Yellow Line and stations next to the end of a line are left out, since the positions can't show them reliably. Only days with complete data are shown. Weekend track work isn't marked.</p>
+      <p><span id="updated"></span> Data provided by the Chicago Transit Authority. Not affiliated with or endorsed by CTA.</p>
+    </footer>
+  </div>
+</main>
+
+<script>
+const DATA_URL = 'https://storage.googleapis.com/cta-data-518722-public/waits.json';
+const LINES = { Red: 'Red', Blue: 'Blue', Brn: 'Brown', G: 'Green', Org: 'Orange', P: 'Purple', Pink: 'Pink', Y: 'Yellow' };
+const HOURS = Array.from({ length: 16 }, (_, i) => i + 6);
+const $ = id => document.getElementById(id);
+const fmt = n => n.toFixed(1);
+const signed = n => (n < 0 ? '−' : '+') + fmt(Math.abs(n));
+const pct = n => Math.round(n * 100) + '%';
+const hourName = h => (h % 12 || 12) + (h < 12 ? 'am' : 'pm');
+// Dates are plain calendar days, so format them in UTC to stop them shifting
+const dayName = (d, o) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', ...o });
+const LONG = { weekday: 'long', month: 'long', day: 'numeric' }, SHORT = { month: 'short', day: 'numeric' };
+const MEDIUM = { weekday: 'short', ...SHORT };
+
+let data;
+
+// Averages can't be averaged: add up the sums, then divide (see mart_rail_wait_hourly.sql)
+function summarize(rows) {
+  const t = [0, 0, 0, 0, 0, 0];
+  for (const r of rows) for (let i = 0; i < 6; i++) t[i] += r[3 + i];
+  if (!t[0] || !t[3]) return null;
+  return { actual: t[1] / (2 * t[0]) / 60, scheduled: t[4] / (2 * t[3]) / 60, actualLong: t[2] / t[0], scheduledLong: t[5] / t[3] };
+}
+
+function groupBy(rows, key) {
+  const groups = new Map();
+  for (const r of rows) groups.has(r[key]) ? groups.get(r[key]).push(r) : groups.set(r[key], [r]);
+  return groups;
+}
+
+function el(name, attrs = {}, text) {
+  const svg = ['svg', 'line', 'path', 'circle', 'rect', 'text', 'g'].includes(name);
+  const node = svg ? document.createElementNS('http://www.w3.org/2000/svg', name) : document.createElement(name);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function table(id, first, points) {
+  const t = el('table'), head = t.appendChild(el('tr'));
+  for (const h of [first, 'Actual (min)', 'Scheduled (min)', 'Difference', 'Waits over 10 min']) head.append(el('th', { scope: 'col' }, h));
+  for (const p of points) {
+    const tr = t.appendChild(el('tr'));
+    for (const v of [p.name, fmt(p.actual), fmt(p.scheduled), signed(p.actual - p.scheduled), pct(p.actualLong)]) tr.append(el('td', {}, v));
+  }
+  $(id).replaceChildren(t);
+}
+
+function tooltip(plot) {
+  const tip = el('div', { class: 'tip', hidden: '' });
+  plot.append(tip);
+  return {
+    show(p, x, y = 0) {
+      const title = el('div', {}, p.name);
+      const row = (label, value, color) => {
+        const d = el('div', color ? { style: `--c:${color}` } : {});
+        d.append(el('b', {}, value), ' ' + label);
+        return d;
+      };
+      tip.replaceChildren(title, row('actual', fmt(p.actual), 'var(--actual)'), row('scheduled', fmt(p.scheduled), 'var(--scheduled)'),
+        row('difference', signed(p.actual - p.scheduled)), row('waited over 10 min', pct(p.actualLong)));
+      tip.hidden = false;
+      const flip = x + tip.offsetWidth + 14 > plot.clientWidth;
+      tip.style.left = Math.max(0, flip ? x - tip.offsetWidth - 14 : x + 14) + 'px';
+      tip.style.top = y + 'px';
+    },
+    hide() { tip.hidden = true; },
+  };
+}
+
+// Two lines over evenly placed x positions. points: [{x, name, tick, actual, scheduled}]
+function lineChart(id, points, label) {
+  const plot = $(id), W = plot.clientWidth, H = 230;
+  const m = { l: 28, r: 44, t: 12, b: 26 };
+  const top = Math.max(2, Math.ceil(Math.max(...points.flatMap(p => [p.actual, p.scheduled])) / 2) * 2);
+  const x0 = points[0].x, span = points.at(-1).x - x0;
+  const X = p => span ? m.l + 8 + (p.x - x0) / span * (W - m.l - m.r - 16) : (m.l + W - m.r) / 2;
+  const Y = v => H - m.b - v / top * (H - m.t - m.b);
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', 'aria-label': label });
+
+  for (let v = 0; v <= top; v += 2) {
+    svg.append(el('line', { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: v ? 'var(--grid)' : 'var(--axis)' }));
+    svg.append(el('text', { x: m.l - 8, y: Y(v) + 4, 'text-anchor': 'end' }, v));
+  }
+  let lastTick = -Infinity;
+  for (const p of points) {
+    if (X(p) - lastTick < 58) continue;
+    lastTick = X(p);
+    svg.append(el('text', { x: X(p), y: H - 6, 'text-anchor': 'middle' }, p.tick));
+  }
+  const cross = svg.appendChild(el('line', { y1: m.t, y2: H - m.b, stroke: 'var(--axis)', visibility: 'hidden' }));
+  const last = points.at(-1), dots = {};
+  for (const key of ['scheduled', 'actual']) {
+    svg.append(el('path', { d: points.map((p, i) => `${i ? 'L' : 'M'}${X(p)},${Y(p[key])}`).join(''), fill: 'none', stroke: `var(--${key})`, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    const dot = p => el('circle', { cx: X(p), cy: Y(p[key]), r: 4, fill: `var(--${key})`, stroke: 'var(--bg)', 'stroke-width': 2 });
+    if (points.length <= 14) points.forEach(p => svg.append(dot(p))); else svg.append(dot(last));
+    dots[key] = svg.appendChild(el('circle', { r: 5, fill: `var(--${key})`, stroke: 'var(--bg)', 'stroke-width': 2, visibility: 'hidden' }));
+  }
+  // End labels: keep them 14px apart when the lines finish close together
+  let ya = Y(last.actual), ys = Y(last.scheduled);
+  if (Math.abs(ya - ys) < 14) { const mid = (ya + ys) / 2, up = ya <= ys ? -7 : 7; ya = mid + up; ys = mid - up; }
+  svg.append(el('text', { x: X(last) + 10, y: ya + 4, class: 'val' }, fmt(last.actual)), el('text', { x: X(last) + 10, y: ys + 4 }, fmt(last.scheduled)));
+
+  const hit = svg.appendChild(el('rect', { class: 'hit', x: 0, y: 0, width: W, height: H, fill: 'transparent', tabindex: 0, role: 'slider', 'aria-label': `${label}. Use the arrow keys to read values.`, 'aria-valuemin': 1, 'aria-valuemax': points.length, 'aria-valuenow': points.length }));
+  plot.replaceChildren(svg);
+  const tip = tooltip(plot);
+  let at = points.length - 1;
+  const show = i => {
+    at = i;
+    const p = points[i];
+    cross.setAttribute('x1', X(p)); cross.setAttribute('x2', X(p)); cross.setAttribute('visibility', 'visible');
+    for (const key in dots) { dots[key].setAttribute('cx', X(p)); dots[key].setAttribute('cy', Y(p[key])); dots[key].setAttribute('visibility', 'visible'); }
+    hit.setAttribute('aria-valuenow', i + 1);
+    hit.setAttribute('aria-valuetext', `${p.name}: ${fmt(p.actual)} minutes actual, ${fmt(p.scheduled)} scheduled`);
+    tip.show(p, X(p));
+  };
+  const hide = () => { tip.hide(); for (const n of [cross, ...Object.values(dots)]) n.setAttribute('visibility', 'hidden'); };
+  const nearest = e => {
+    const x = e.clientX - plot.getBoundingClientRect().left;
+    show(points.reduce((best, p, i) => Math.abs(X(p) - x) < Math.abs(X(points[best]) - x) ? i : best, 0));
+  };
+  hit.addEventListener('pointermove', nearest);
+  hit.addEventListener('pointerdown', nearest);
+  hit.addEventListener('pointerleave', hide);
+  hit.addEventListener('focus', () => { if (hit.matches(':focus-visible')) show(at); });
+  hit.addEventListener('blur', hide);
+  hit.addEventListener('keydown', e => {
+    const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    show(Math.min(points.length - 1, Math.max(0, at + step)));
+  });
+}
+
+// One bar per line (actual), with a tick where the schedule is
+function barChart(id, points, selected) {
+  const plot = $(id), W = plot.clientWidth, row = 34, H = points.length * row;
+  const left = 64, right = 40, max = Math.max(...points.flatMap(p => [p.actual, p.scheduled]));
+  const X = v => left + v / max * (W - left - right);
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'group', 'aria-label': 'Average wait by line' });
+  plot.replaceChildren(svg);
+  const tip = tooltip(plot);
+  points.forEach((p, i) => {
+    const y = i * row + 9, w = X(p.actual) - left;
+    const g = el('g', { tabindex: 0, class: 'hit', role: 'img', opacity: selected && p.key !== selected ? .35 : 1, 'aria-label': `${p.name}: ${fmt(p.actual)} minutes actual, ${fmt(p.scheduled)} scheduled` });
+    const bar = el('path', { d: `M${left},${y}h${w - 4}a4,4 0 0 1 4,4v8a4,4 0 0 1 -4,4h${4 - w}z`, fill: 'var(--actual)' });
+    g.append(el('rect', { x: 0, y: i * row, width: W, height: row, fill: 'transparent' }),
+      el('text', { x: 0, y: y + 12, class: 'val' }, p.name), bar,
+      // The ring keeps the tick readable where it crosses the bar
+      el('rect', { x: X(p.scheduled) - 2, y: y - 4, width: 5, height: 24, fill: 'var(--bg)' }),
+      el('rect', { x: X(p.scheduled) - .5, y: y - 4, width: 2, height: 24, fill: 'var(--text-h)' }),
+      el('text', { x: Math.max(X(p.actual), X(p.scheduled)) + 8, y: y + 12, class: 'val' }, fmt(p.actual)));
+    const show = x => { bar.setAttribute('fill-opacity', .8); tip.show(p, x, Math.min(i * row + row, Math.max(0, H - 70))); };
+    const hide = () => { bar.removeAttribute('fill-opacity'); tip.hide(); };
+    const move = e => show(e.clientX - plot.getBoundingClientRect().left);
+    g.addEventListener('pointermove', move);
+    g.addEventListener('pointerdown', move);
+    g.addEventListener('pointerleave', hide);
+    g.addEventListener('focus', () => { if (g.matches(':focus-visible')) show(left); });
+    g.addEventListener('blur', hide);
+    svg.append(g);
+  });
+}
+
+function render() {
+  const { days, routes, rows } = data;
+  const period = +$('period').value, type = $('type').value, line = $('line').value;
+  // The period is calendar days up to the latest one, so a missing day isn't silently replaced
+  const first = Date.parse(days.at(-1).date) - (period - 1) * 864e5;
+  const inPeriod = rows.filter(r => Date.parse(days[r[0]].date) >= first && (!type || days[r[0]].type === type));
+  const chosen = line ? inPeriod.filter(r => routes[r[1]] === line) : inPeriod;
+
+  const point = (rows, extra) => { const s = summarize(rows); return s && { ...s, ...extra }; };
+  const byDay = [...groupBy(chosen, 0)].sort((a, b) => a[0] - b[0]).map(([d, r]) => point(r, {
+    x: Date.parse(days[d].date) / 864e5, name: dayName(days[d].date, MEDIUM), tick: dayName(days[d].date, SHORT) })).filter(Boolean);
+  $('empty').hidden = byDay.length > 0;
+  $('charts').hidden = !byDay.length;
+  if (!byDay.length) return;
+
+  const hours = groupBy(chosen, 2);
+  const byHour = HOURS.filter(h => hours.has(h)).map(h => point(hours.get(h), { x: h, name: `${hourName(h)} to ${hourName(h + 1)}`, tick: hourName(h) })).filter(Boolean);
+  const byLine = [...groupBy(inPeriod, 1)].map(([i, r]) => point(r, { key: routes[i], name: LINES[routes[i]] ?? routes[i] })).filter(Boolean)
+    .sort((a, b) => b.actual - a.actual);
+
+  const who = line ? `${LINES[line]} Line` : 'all lines';
+  lineChart('trend', byDay, `Average wait by day, ${who}`);
+  lineChart('hours', byHour, `Average wait by hour, ${who}`);
+  barChart('lines', byLine, line);
+  table('trend-table', 'Day', [...byDay].reverse());
+  table('hours-table', 'Hour', byHour);
+  table('lines-table', 'Line', byLine);
+}
+
+function renderLatest() {
+  const last = data.days.length - 1, date = data.days[last].date;
+  const s = summarize(data.rows.filter(r => r[0] === last));
+  const chicago = new Date(Date.now() - 864e5).toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  $('day').textContent = (date === chicago ? 'Yesterday, ' : '') + dayName(date, LONG);
+  $('hero').textContent = fmt(s.actual);
+  const extra = s.actual / s.scheduled - 1;
+  $('compare').append('The schedule promised ', el('strong', {}, `${fmt(s.scheduled)} min`),
+    Math.abs(extra) < .005 ? '. Riders waited about that long.' : `. Riders waited ${pct(Math.abs(extra))} ${extra > 0 ? 'longer' : 'less'}.`);
+  $('long').append(el('strong', {}, pct(s.actualLong)), ` waited over 10 minutes. On schedule, it would have been ${pct(s.scheduledLong)}.`);
+  const made = new Date(data.generated_at);
+  $('updated').textContent = `Updated ${made.toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })} Chicago time.`;
+  // The job runs daily; well past a day means it has stopped
+  const stale = Date.now() - made > 36 * 36e5;
+  $('notice').hidden = !stale;
+  if (stale) $('notice').textContent = `This page hasn't updated since ${made.toLocaleDateString('en-US', { timeZone: 'America/Chicago', month: 'long', day: 'numeric' })}. The numbers below are the last ones available.`;
+}
+
+async function start() {
+  try {
+    const response = await fetch(DATA_URL);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    data = await response.json();
+    for (const r of data.routes) $('line').append(el('option', { value: r }, LINES[r] ?? r));
+    renderLatest();
+    $('page').hidden = false;
+    render();
+    for (const id of ['period', 'type', 'line']) $(id).addEventListener('change', render);
+    let width = innerWidth;
+    addEventListener('resize', () => { if (innerWidth !== width) { width = innerWidth; render(); } });
+  } catch (e) {
+    console.error(e);
+    $('page').hidden = true;
+    $('notice').hidden = false;
+    $('notice').textContent = "The data couldn't be loaded. Please try again in a few minutes.";
+  }
+}
+start();
+</script>
+</body>
+</html>

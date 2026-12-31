@@ -4,7 +4,7 @@
 
 How long do riders on Chicago's L actually wait, compared with what the schedule promises? This pipeline records every train's position around the clock, works out when each train passed each station, and measures the wait by line, day and hour.
 
-**Status:** collection runs continuously in Google Cloud, and a job updates BigQuery every morning at 5:30. A dashboard comes next.
+**[See the dashboard](https://alexstern.io/cta-data-analysis/)**, updated every morning.
 
 ## How it works
 
@@ -19,14 +19,15 @@ flowchart LR
         decode --> dbt["<b>dbt + BigQuery</b><br/>same job: match, time, measure"]
     end
 
-    marts(["<b>Waits by line,<br/>day and hour</b>"])
+    page(["<b>Dashboard</b>"])
 
-    cta ==> gcp ==> marts
+    cta ==> gcp ==> page
 ```
 
 1. **Collect.** A small VM saves CTA's vehicle positions every 30 seconds, arrival predictions every minute and service alerts every 5 minutes, exactly as received. It also saves each new version of the schedule. Email alerts fire if collection or copying to the bucket stops.
 2. **Decode.** `ingest/decode.py` turns each day's position files into one Parquet file, keeping only reports that changed. Only days with new raw files are decoded again.
 3. **Model.** dbt cleans the positions, matches trips to the schedule, times each train at each station and measures the gaps between trains. In BigQuery each run rebuilds only the last few days, and catches up by itself after an outage.
+4. **Publish.** If every test passes, the job writes the last 90 complete days to a small public file, which the dashboard loads.
 
 The same models run on DuckDB on a laptop, where every table is rebuilt in full. That makes development free and gives something to check the cloud results against.
 
@@ -34,11 +35,13 @@ The same models run on DuckDB on a laptop, where every table is rebuilt in full.
 |---|---|
 | `ingest/` | The collector, the schedule downloader, the decoders and the daily job |
 | `dbt/` | SQL models that turn raw positions into waits, and their tests |
+| `dashboard/` | The web page, a single HTML file |
 | `infra/` | Terraform for the VM, bucket, BigQuery, daily job and email alerts |
 
-The results are in two tables:
+The results are in three tables:
 
 - `mart_rail_wait_daily`: one row per line and day, with how much of the day had good data
+- `mart_rail_wait_hourly`: the sums behind the average, by line, date and hour, for the dashboard
 - `mart_rail_wait_by_line_hour`: one row per line, hour and weekday or weekend
 
 ## Measuring the wait
