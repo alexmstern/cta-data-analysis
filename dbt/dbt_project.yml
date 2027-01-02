@@ -29,6 +29,11 @@ vars:
     int_rail_stop_events: service_date
     fct_rail_gaps: gap_date
 
+  # Holidays when the trains that ran don't match the published schedule: most carry trip IDs
+  # from a service that wasn't running, and 10% or more are in no saved version. Rail isn't
+  # compared with the schedule on these dates.
+  rail_off_schedule_dates: ["2026-12-25", "2027-01-01"]
+
   # Rough box around CTA's service area (Evanston to the south side, O'Hare to the lake).
   # Positions outside it are flagged, not dropped.
   chicago_min_lat: 41.60

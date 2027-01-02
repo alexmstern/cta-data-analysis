@@ -52,7 +52,7 @@ The extra wait over the schedule splits into two parts: fewer trains than planne
 
 ## Problems it handles
 
-- **Bus trip IDs change format without warning.** On December 25, joining to the schedule on trip ID matched no buses, as if none had run. Matching on a second ID, route and date fixes that, and a test fails if any day drops below 95%.
+- **Bus trip IDs change format without warning.** On December 25, joining to the schedule on trip ID matched no buses, as if none had run. Matching on a second ID, route and date fixes that, and a test fails if any finished day drops below 95%.
 - **The feed can freeze while looking healthy.** Requests succeed but return the same old positions. The pipeline measures how long each feed goes without new data and skips hours with a gap of over 5 minutes.
 - **Trains slip past stations between updates.** Each unseen pass would look like a missing train, so those times are estimated from the stations on either side.
 - **Some days are only partly recorded.** Actual and scheduled waits cover the same dates and hours, and each day is marked complete or not.
@@ -61,7 +61,7 @@ The extra wait over the schedule splits into two parts: fewer trains than planne
 
 - Waits are measured from 6am to 10pm. Every station and time of day counts equally, because there's no ridership data.
 - It assumes people don't time their arrival to the schedule.
-- It leaves out the Yellow Line and stations next to the end of a line, which the positions can't show reliably, and December 25, 2026, when trains didn't run to the published schedule.
+- It leaves out the Yellow Line and stations next to the end of a line, which the positions can't show reliably, and December 25, 2026 and January 1, 2027, when trains didn't run to the published schedule.
 - Weekend track work isn't identified, so a weekend can look worse than the service riders were told to expect.
 - Buses are cleaned and matched to the schedule, but their waits aren't measured yet.
 
