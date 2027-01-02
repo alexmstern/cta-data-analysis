@@ -202,9 +202,12 @@ resource "google_cloud_run_v2_job_iam_member" "scheduler_starts_job" {
 }
 
 resource "google_cloud_scheduler_job" "daily" {
-  name      = "daily-pipeline"
-  region    = var.region
-  schedule  = "30 5 * * *" # after the last late-night trains, and after the 5:17 bucket sync
+  name   = "daily-pipeline"
+  region = var.region
+  # 5:30 is after the last late-night trains, and after the 5:17 bucket sync. The later runs are
+  # backups: safe to repeat, and 3 hours apart because Cloud Run can take 2 to give up on a run
+  # that never starts. The alert below depends on these times.
+  schedule  = "30 5,8,11 * * *"
   time_zone = "America/Chicago"
 
   http_target {
@@ -218,32 +221,44 @@ resource "google_cloud_scheduler_job" "daily" {
   depends_on = [google_project_service.apis]
 }
 
-# ---------- Email when a run fails, or couldn't be started ----------
+# ---------- Email when no run succeeds, whatever the reason ----------
+# One failed run isn't worth an email, because a later one makes up for it. Normally the last
+# success is at 11:30, so 23 hours without one means both the 5:30 and 8:30 runs failed. With a
+# single backup, the usual gap after one failure would be 24 hours, more than the API can wait.
 
-resource "google_monitoring_alert_policy" "pipeline_failed" {
-  display_name          = "CTA pipeline: daily run failed"
+resource "google_logging_metric" "pipeline_ok" {
+  name = "pipeline_ok"
+  # The last line ingest/daily.py logs, after the tests pass and the dashboard is published
+  filter = <<-EOT
+    resource.type="cloud_run_job"
+    resource.labels.job_name="${google_cloud_run_v2_job.daily.name}"
+    textPayload=~"daily run finished"
+  EOT
+  metric_descriptor {
+    metric_kind = "DELTA"
+    value_type  = "INT64"
+  }
+}
+
+resource "google_monitoring_alert_policy" "pipeline_missing" {
+  display_name          = "CTA pipeline: no successful run for 23 hours"
   combiner              = "OR"
   notification_channels = [google_monitoring_notification_channel.email.id]
 
   conditions {
-    display_name = "Error from the job or its scheduler"
-    condition_matched_log {
-      filter = <<-EOT
-        severity>=ERROR
-        ((resource.type="cloud_run_job" AND resource.labels.job_name="${google_cloud_run_v2_job.daily.name}")
-        OR (resource.type="cloud_scheduler_job" AND resource.labels.job_id="${google_cloud_scheduler_job.daily.name}"))
-      EOT
-    }
-  }
-
-  alert_strategy {
-    notification_rate_limit {
-      period = "3600s"
+    display_name = "No 'daily run finished' log entry"
+    condition_absent {
+      filter   = "metric.type=\"logging.googleapis.com/user/${google_logging_metric.pipeline_ok.name}\" AND resource.type=\"cloud_run_job\""
+      duration = "82800s" # the API allows at most 23.5 hours
+      aggregations {
+        alignment_period   = "600s"
+        per_series_aligner = "ALIGN_SUM"
+      }
     }
   }
 
   documentation {
-    content = "See the job's log: `gcloud run jobs executions list --job daily-pipeline`. No data is lost: the next successful run catches up."
+    content = "Several runs in a row failed, so this probably needs a fix. See which: `gcloud run jobs executions list --job daily-pipeline --region ${var.region}`, then that run's log. No data is lost: the next successful run catches up."
   }
 }
 
@@ -269,7 +284,7 @@ resource "google_monitoring_alert_policy" "rail_off_schedule" {
 
   alert_strategy {
     notification_rate_limit {
-      period = "3600s"
+      period = "43200s" # every run that day repeats the warning; email it once
     }
   }
 
