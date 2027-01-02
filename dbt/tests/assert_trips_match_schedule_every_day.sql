@@ -6,10 +6,8 @@
 -- extra buses (negative trip_ids, never in the schedule) can outweigh the few that have
 -- started: 2027-01-01 was at 88% then, and 99% by the evening.
 --
--- Known exceptions: rail on 2026-12-25 (88%) and 2027-01-01 (90%). The published schedule
--- doesn't describe the trains that ran: over 100 trips each day are in no saved version, and
--- most matched ones belong to services that weren't running (is_service_active = false).
--- Don't compare rail to the schedule on those days (var rail_off_schedule_dates).
+-- Rail is skipped on days it didn't run to the published schedule (int_rail_days), when 10%
+-- or more of trips are in no saved version. assert_rail_ran_to_schedule reports those.
 
 select
     mode,
@@ -17,7 +15,10 @@ select
     count(*) as n_trips,
     count(match_method) as n_matched
 from {{ ref('int_trips_matched') }}
-where not (mode = 'rail' and {{ is_rail_off_schedule('service_date') }})
+where not (
+    mode = 'rail'
+    and service_date in (select service_date from {{ ref('int_rail_days') }} where is_off_schedule)
+)
     and service_date < {{ chicago_date('current_timestamp') }}
 group by mode, service_date
 having count(*) >= 100 and count(match_method) < 0.95 * count(*)

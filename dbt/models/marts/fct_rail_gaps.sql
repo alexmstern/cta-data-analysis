@@ -12,7 +12,7 @@
 --     88%+ and under 40%: the last one before a terminal is almost never seen, and all of
 --     the Yellow Line drops out here.
 --   * Not across a break of over an hour in the timetable (Purple's express stops midday).
---   * Dates the saved schedule covers, except those in var rail_off_schedule_dates.
+--   * Dates the saved schedule covers, except days rail didn't run to it (int_rail_days).
 
 {{ by_date('gap_date', ['source', 'route_id']) }}
 {% set first = rebuild_from('gap_date') %}
@@ -132,7 +132,7 @@ where gap_s > 0
     and {{ since('gap_date', first) }}
     and gap_start >= collected.first_hour
     and gap_end < collected.end_hour
-    and not {{ is_rail_off_schedule('gap_date') }}
+    and gap_date not in (select service_date from {{ ref('int_rail_days') }} where is_off_schedule)
     and gap_date in (select service_date from {{ ref('int_schedule_service_days') }})
     and not exists (
         select 1

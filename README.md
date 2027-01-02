@@ -61,7 +61,7 @@ The extra wait over the schedule splits into two parts: fewer trains than planne
 
 - Waits are measured from 6am to 10pm. Every station and time of day counts equally, because there's no ridership data.
 - It assumes people don't time their arrival to the schedule.
-- It leaves out the Yellow Line and stations next to the end of a line, which the positions can't show reliably, and December 25, 2026 and January 1, 2027, when trains didn't run to the published schedule.
+- It leaves out the Yellow Line and stations next to the end of a line, which the positions can't show reliably, and days when trains didn't run to the published schedule, such as December 25, 2026 and January 1, 2027. Those are detected automatically and reported by email.
 - Weekend track work isn't identified, so a weekend can look worse than the service riders were told to expect.
 - Buses are cleaned and matched to the schedule, but their waits aren't measured yet.
 
@@ -72,7 +72,7 @@ You need [uv](https://docs.astral.sh/uv/), the [gcloud CLI](https://cloud.google
 ```
 make                   # copy new files, decode them, build the models in DuckDB, run the tests
 make check             # lint and unit tests
-make deploy-pipeline   # build the daily job's image and deploy it
+make deploy-pipeline   # deploy the daily job by hand; pushing to main does it too
 make run-pipeline      # start the daily job now
 ```
 

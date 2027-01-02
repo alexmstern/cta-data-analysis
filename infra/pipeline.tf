@@ -246,3 +246,34 @@ resource "google_monitoring_alert_policy" "pipeline_failed" {
     content = "See the job's log: `gcloud run jobs executions list --job daily-pipeline`. No data is lost: the next successful run catches up."
   }
 }
+
+# ---------- Email when a day is left out because trains didn't run to the schedule ----------
+
+resource "google_monitoring_alert_policy" "rail_off_schedule" {
+  display_name          = "CTA pipeline: rail didn't run to the schedule"
+  combiner              = "OR"
+  severity              = "WARNING"
+  notification_channels = [google_monitoring_notification_channel.email.id]
+
+  conditions {
+    display_name = "Warning from assert_rail_ran_to_schedule"
+    condition_matched_log {
+      # dbt's result line, e.g. "60 of 97 WARN 1 assert_rail_ran_to_schedule ....."
+      filter = <<-EOT
+        resource.type="cloud_run_job"
+        resource.labels.job_name="${google_cloud_run_v2_job.daily.name}"
+        textPayload=~"WARN [0-9]+ assert_rail_ran_to_schedule"
+      EOT
+    }
+  }
+
+  alert_strategy {
+    notification_rate_limit {
+      period = "3600s"
+    }
+  }
+
+  documentation {
+    content = "Yesterday's trains didn't follow the published schedule, so the day was left out of the rail waits. Nothing to do if it was a holiday. Otherwise check int_rail_days and int_trips_matched in BigQuery."
+  }
+}

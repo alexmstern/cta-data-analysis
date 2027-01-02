@@ -41,6 +41,9 @@ resource "google_project_service" "apis" {
     "bigquery.googleapis.com",
     "run.googleapis.com",
     "cloudscheduler.googleapis.com",
+    "iam.googleapis.com",
+    "iamcredentials.googleapis.com",
+    "sts.googleapis.com",
   ])
   service            = each.value
   disable_on_destroy = false

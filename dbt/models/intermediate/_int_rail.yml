@@ -1,6 +1,15 @@
 version: 2
 
 models:
+  - name: int_rail_days
+    description: Whether trains ran to the published schedule on each date.
+    columns:
+      - name: service_date
+        data_tests: [not_null, unique]
+      - name: is_off_schedule
+        description: True on days, mostly holidays, when the schedule doesn't describe the trains that ran.
+        data_tests: [not_null]
+
   - name: int_rail_stop_events
     description: When each train passed each station on its trip, seen or estimated.
     data_tests:
@@ -25,6 +34,25 @@ models:
         data_tests: [not_null]
 
 unit_tests:
+  - name: holidays_are_off_schedule_but_id_changes_are_not
+    description: The 1st is normal, the 2nd runs another day's service, the 3rd has unknown IDs.
+    model: int_rail_days
+    given:
+      - input: ref('int_trips_matched')
+        rows:
+          - {mode: rail, service_date: 2026-12-01, trip_id: a, match_method: trip_id, is_service_active: true}
+          - {mode: rail, service_date: 2026-12-01, trip_id: b, match_method: trip_id, is_service_active: true}
+          - {mode: rail, service_date: 2026-12-02, trip_id: a, match_method: trip_id, is_service_active: false}
+          - {mode: rail, service_date: 2026-12-02, trip_id: b, match_method: trip_id, is_service_active: false}
+          - {mode: bus, service_date: 2026-12-02, trip_id: c, match_method: trip_id, is_service_active: true}
+          - {mode: rail, service_date: 2026-12-03, trip_id: a, match_method: trip_id, is_service_active: false}
+          - {mode: rail, service_date: 2026-12-03, trip_id: x, match_method: null, is_service_active: null}
+    expect:
+      rows:
+        - {service_date: 2026-12-01, n_trips: 2, is_off_schedule: false}
+        - {service_date: 2026-12-02, n_trips: 2, is_off_schedule: true}
+        - {service_date: 2026-12-03, n_trips: 2, is_off_schedule: false}
+
   - name: skipped_station_is_filled_in_from_running_times
     description: Seen leaving B at 08:02:15 and D at 08:08:15; C is due a third of the way.
     model: int_rail_stop_events

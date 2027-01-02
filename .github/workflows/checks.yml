@@ -35,3 +35,31 @@ jobs:
       - run: terraform fmt -check
       - run: terraform init -backend=false
       - run: terraform validate
+
+  # Builds the daily job's image and points the job at it, once the checks above pass.
+  # Signs in without a stored key: see infra/deploy.tf. Terraform changes are applied by hand.
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [python, terraform]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: deploy-pipeline
+    env:
+      IMAGE: ${{ vars.GCP_PIPELINE_IMAGE }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - run: gcloud auth configure-docker "${IMAGE%%/*}" --quiet
+      - run: docker build -f Dockerfile.pipeline -t "$IMAGE" .
+      - run: docker push "$IMAGE"
+      - name: Point the daily job at the new image
+        run: |
+          gcloud run jobs update daily-pipeline --image "$IMAGE" \
+            --project "${{ vars.GCP_PROJECT }}" --region "${{ vars.GCP_REGION }}"

@@ -55,14 +55,6 @@
 {% endmacro %}
 
 
-{# True on dates when rail didn't run to the published schedule. See dbt_project.yml. #}
-{% macro is_rail_off_schedule(date_col) %}
-    {{- date_col }} in (
-        {%- for d in var('rail_off_schedule_dates') %}date '{{ d }}'{{ ', ' if not loop.last }}{% endfor -%}
-    )
-{%- endmacro %}
-
-
 {# The same limit for the hand-written tests. #}
 {% macro recent(date_col) %}
     {%- if target.type == 'bigquery' -%}
